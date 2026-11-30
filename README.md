@@ -86,9 +86,14 @@ The installer added `mcp__clarion-assistant__open_app` to the allow-list in `%US
 
 In the CA Editor and CA Embeditor, a declaration whose label is spelled like a structure word (`Module  LONG`, `Map  PROCEDURE(*CRecordSet Rs)`, `Queue  &MyQueue`) was read as the start of a block, so the line after it was indented. Such a line is now a plain declaration. A real header still indents: the structure word is followed by `(`, `,`, `;`, `|`, a comment or the end of the line. The formatter likewise keeps `Queue &MyQueue` in a GROUP or CLASS as a declaration, and `map &= nameMap` or `Map = 5` in a CODE body as a statement. One limit remains: a call through such a label, `Module(x)` or `Queue(1) = 2`, still indents the next line, because after the keyword `(` looks the same as in `CLASS(Base)`.
 
+<!-- release-docs: covered=scripts,installer-tests -->
+### The test runner and the release-docs check work under Windows PowerShell 5.1, by geircodes ([PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329), [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328))
+
+For building from source. Windows PowerShell 5.1 reads a `.ps1` without a byte-order mark in the ANSI code page, so an em-dash in a string is read partly as a closing quote. Under 5.1, `tests\Run-Tests.ps1` stopped with 22 parse errors, and `Check-ReleaseDocs.ps1` parsed but turned its commit check into a string, so it reported PASS without checking anything. Every PowerShell script with a non-ASCII character now starts with a BOM, and a new harness, `tests\ScriptBom.SourceScan.ps1`, fails any that does not. PowerShell 7 was never affected. Separately, `installer\tests\Configure.EncodingTest.ps1` no longer prints a `Get-Host` error in place of its host and code page line under 5.1, which stopped a redirected `Run-Tests.ps1` run at that harness.
+
 ### Thanks
 
-- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame.
+- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame; [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328) and [PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329): the scripts working under Windows PowerShell 5.1, with a guard that keeps them that way.
 - **[@KevinErskine](https://github.com/KevinErskine)** &mdash; [#309](https://github.com/ClarionLive/ClarionAssistant/issues/309): the report on the installer's settings.json entries.
 
 ---

@@ -42,7 +42,11 @@ if (-not (Test-Path $pluginJson)) {
 function Test-Tracked([string]$absPath) {
     Push-Location $repoRoot
     try {
-        $rel = [IO.Path]::GetRelativePath($repoRoot, $absPath)
+        # Not [IO.Path]::GetRelativePath: it is .NET Core only, so Windows PowerShell 5.1 has no such
+        # method and this harness failed there (seen once PR #329 let Run-Tests.ps1 run under 5.1).
+        $rootFull = [IO.Path]::GetFullPath($repoRoot).TrimEnd('\') + '\'
+        $absFull  = [IO.Path]::GetFullPath($absPath)
+        $rel = if ($absFull.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)) { $absFull.Substring($rootFull.Length) } else { $absFull }
         & git ls-files --error-unmatch -- $rel 2>&1 | Out-Null
         return ($LASTEXITCODE -eq 0)
     } finally { Pop-Location }
