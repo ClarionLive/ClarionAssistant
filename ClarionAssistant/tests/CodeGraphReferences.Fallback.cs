@@ -53,6 +53,11 @@ static class CodeGraphReferencesFallback
 
     static List<ReferenceLocation> Refs(CodeGraphProvider p, string name, string file, int line1)
     {
+        // PR #320 review added a fourth parameter (callableOnly, default false). Reflection does not apply
+        // C# defaults, so look for that signature first and pass false; the 3-argument lookup alone found
+        // nothing after #320, fell back to the position-blind overload and reported every case empty.
+        MethodInfo m4 = typeof(CodeGraphProvider).GetMethod("GetReferences", new[] { typeof(string), typeof(string), typeof(int), typeof(bool) });
+        if (m4 != null) return (List<ReferenceLocation>)m4.Invoke(p, new object[] { name, file, line1, false });
         MethodInfo m = typeof(CodeGraphProvider).GetMethod("GetReferences", new[] { typeof(string), typeof(string), typeof(int) });
         if (m == null) return p.GetReferences(name);   // pre-B1 provider: no position awareness
         return (List<ReferenceLocation>)m.Invoke(p, new object[] { name, file, line1 });
