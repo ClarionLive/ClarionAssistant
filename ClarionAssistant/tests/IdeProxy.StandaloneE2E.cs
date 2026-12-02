@@ -368,7 +368,7 @@ static class IdeProxyE2E
             var rC2 = srv.Call("save_file", null);
             Check(IsErr(rC2) && FirstText(rC2) == "Error: simulated IDE refusal for save_file",
                 "C: an IDE isError result must come back verbatim as isError; got " + Show(rC2));
-            var rC3 = srv.Call("open_procedure_embed", new Dictionary<string, object> { { "procedure", "tes:TestProcedure" } });
+            var rC3 = srv.Call("open_procedure_embed", new Dictionary<string, object> { { "procedure_name", "tes:TestProcedure" } });
             Check(!IsErr(rC3) && FirstText(rC3) == "IDE ran open_procedure_embed pid " + me.Id, "C: open_procedure_embed was not forwarded: " + Show(rC3));
 
             // ---------------- C2: same solution through a junction ----------------
