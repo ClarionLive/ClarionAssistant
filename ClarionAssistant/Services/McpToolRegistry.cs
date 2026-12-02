@@ -509,6 +509,13 @@ namespace ClarionAssistant.Services
             return tool.StreamingHandler(arguments ?? new Dictionary<string, object>(), onProgress);
         }
 
+        /// <summary>The tool's input schema, or null for an unknown tool (McpDispatcher's misnamed-argument check).</summary>
+        public Dictionary<string, object> GetInputSchema(string toolName)
+        {
+            McpTool tool;
+            return _tools.TryGetValue(toolName, out tool) ? tool.InputSchema : null;
+        }
+
         public List<Dictionary<string, object>> GetToolDefinitions()
         {
             return _tools.Values.Select(t => McpJsonRpc.BuildToolDefinition(

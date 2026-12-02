@@ -236,6 +236,55 @@ namespace ClarionAssistant.Services
             return schema;
         }
 
+        /// <summary>
+        /// A call that LACKS a required argument and CARRIES an argument the tool does not take is a misnamed
+        /// argument: read_file called with file_path instead of path. Nothing validated tools/call arguments against
+        /// the schema, so the handler read an empty path and the path policy refused it as "the path is empty ...
+        /// cannot be overridden", which sent the agent to its own Read tool instead of back to read_file with the
+        /// right name. Returns the refusal text (nothing is run), or null to run the call as before.
+        ///
+        /// DELIBERATELY NARROW: a missing required argument ALONE is not refused. BuildSchema marks every key without
+        /// '?' required, clients do not enforce "required", and some handlers treat such a key as optional, so a call
+        /// that omits one works today and must keep working. Extra arguments alone are ignored, as before.
+        /// For the same reason the text states only what the call lacked and carried, never that a name is required:
+        /// on a schema without an explicit required list, "required" includes alternatives (app_path / project_path)
+        /// and keys with defaults, and claiming them required would push the agent to invent values.
+        /// </summary>
+        public static string MisnamedArgumentRefusal(string toolName, Dictionary<string, object> inputSchema,
+            Dictionary<string, object> arguments)
+        {
+            if (inputSchema == null) return null;
+            object propsObj;
+            var props = inputSchema.TryGetValue("properties", out propsObj) ? propsObj as Dictionary<string, object> : null;
+            object reqObj;
+            var required = inputSchema.TryGetValue("required", out reqObj) ? reqObj as System.Collections.IEnumerable : null;
+            if (props == null || required == null) return null;
+            if (arguments == null) arguments = new Dictionary<string, object>();
+
+            var missing = new List<string>();
+            foreach (var r in required)
+            {
+                string key = r as string;
+                object value;
+                if (key != null && (!arguments.TryGetValue(key, out value) || value == null)) missing.Add(key);
+            }
+            var unknown = new List<string>();
+            foreach (var key in arguments.Keys)
+                if (!props.ContainsKey(key)) unknown.Add(key);
+            if (missing.Count == 0 || unknown.Count == 0) return null;
+
+            string text = "Error: " + toolName + " does not take " + (unknown.Count == 1 ? "the argument " : "the arguments ")
+                + Quoted(unknown) + ", and was called without " + Quoted(missing) + ". Nothing was run.";
+            if (missing.Count == 1 && unknown.Count == 1)
+                text += " Use '" + missing[0] + "' instead of '" + unknown[0] + "'.";
+            return text + " The arguments " + toolName + " takes: " + Quoted(new List<string>(props.Keys)) + ".";
+        }
+
+        private static string Quoted(List<string> names)
+        {
+            return "'" + string.Join("', '", names.ToArray()) + "'";
+        }
+
         #endregion
     }
 

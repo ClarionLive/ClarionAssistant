@@ -289,6 +289,17 @@ namespace ClarionAssistant.Services
                     "Missing tool name in tools/call");
             }
 
+            // A call that lacks a required argument and carries one the tool does not take is refused with the names
+            // it takes (read_file called with file_path instead of path), instead of running the handler with that
+            // argument empty; see McpJsonRpc.MisnamedArgumentRefusal. Before the forwarded-call checks, so the
+            // standalone server answers it without a round trip to the IDE.
+            string misnamed = McpJsonRpc.MisnamedArgumentRefusal(toolName, _toolRegistry.GetInputSchema(toolName), arguments);
+            if (misnamed != null)
+            {
+                RaiseToolCall(toolName, "REFUSED (misnamed argument)");
+                return McpJsonRpc.SerializeResponse(request.Id, McpJsonRpc.BuildToolResult(misnamed, true));
+            }
+
             object progressToken = sendNotification != null ? ExtractProgressToken(parms) : null;
             bool streaming = progressToken != null && _toolRegistry.SupportsStreaming(toolName);
             string expectedSolution = ExtractExpectedSolution(parms);
