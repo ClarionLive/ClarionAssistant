@@ -122,15 +122,13 @@ namespace ClarionAssistant.Services
         }
 
         /// <summary>
-        /// The FTS5 MATCH expression for a plain-text query: every word (split on white space and control characters)
-        /// as a quoted FTS5 string, an embedded " doubled, joined with a space (all words, FTS5's implicit AND) or with
-        /// OR (<paramref name="anyWord"/>); null when the query has no words. query_knowledge passed the agent's text
-        /// to MATCH as it was, so FTS5 read it as query syntax: "6.4.0", "Main.clw", "PRE:Field", "-tab", an unbalanced
-        /// quote or the words AND/OR/NOT failed with "fts5: syntax error", "no such column" or "unterminated string".
-        /// Quoted, a word is plain text, split by the table's tokenizer like the indexed text. Control characters split
-        /// words because FTS5 stops reading a quoted string at a NUL.
+        /// The query as plain words for FTS5 MATCH: every word (split on white space and control characters) as a
+        /// quoted FTS5 string, an embedded " doubled, joined with a space (all words, FTS5's implicit AND); null when
+        /// the query has no words. Quoted, a word is plain text, split by the table's tokenizer like the indexed text,
+        /// so "6.4.0" finds 6.4.0 and "PRE:Field" finds PRE:Field. Control characters split words because FTS5 stops
+        /// reading a quoted string at a NUL.
         /// </summary>
-        public static string BuildFtsQuery(string query, bool anyWord = false)
+        public static string BuildFtsQuery(string query)
         {
             if (query == null) return null;
             var quoted = new List<string>();
@@ -144,25 +142,37 @@ namespace ClarionAssistant.Services
                 }
                 else word.Append(c);
             }
-            return quoted.Count == 0 ? null : string.Join(anyWord ? " OR " : " ", quoted.ToArray());
+            return quoted.Count == 0 ? null : string.Join(" ", quoted.ToArray());
         }
 
         /// <summary>
-        /// Entries matching ALL words of <paramref name="query"/>, ranked; when none does and the query has more than
-        /// one word, the entries matching ANY of them, ranked (BM25 puts those matching more words first). An empty
-        /// query lists the most recently updated entries. All words first keeps every query that found something
-        /// before returning exactly what it returned; the fallback is only for a query that found nothing, such as a
-        /// sentence. Not OR always: every returned entry is bumped (reference count, last referenced), which ranks the
-        /// startup injection, so a common word would push up to <paramref name="limit"/> loosely related entries.
+        /// Entries matching <paramref name="query"/>, ranked; an empty query lists the most recently updated entries.
+        /// The query goes to FTS5 MATCH as written first, so every query that worked before keeps its meaning and its
+        /// results: OR / AND / NOT, prefix*, column:term, "phrases". Only when FTS5 REJECTS it as query syntax (SQLITE_ERROR:
+        /// "fts5: syntax error", "no such column", "unterminated string"), which ordinary text such as "6.4.0",
+        /// "Main.clw", "PRE:Field" or "-tab" did, is it searched again as plain words, all of them required
+        /// (<see cref="BuildFtsQuery"/>). Before, that rejection reached query_knowledge as an exception. In the retry
+        /// operators are words too: "Main.clw OR CRLF" requires the word "or". SQLITE_ERROR also covers a schema
+        /// error (no such table / column); that fails the retry the same way and is thrown as before. Busy, locked
+        /// and corrupt are other codes and are never retried.
         /// </summary>
         public List<KnowledgeEntry> Search(string query, int limit = 20)
         {
-            string allWords = BuildFtsQuery(query);
-            var results = RunSearch(allWords, limit);
-            if (results.Count == 0 && allWords != null)
+            List<KnowledgeEntry> results;
+            if (string.IsNullOrWhiteSpace(query))
+                results = RunSearch(null, limit);
+            else
             {
-                string anyWord = BuildFtsQuery(query, true);
-                if (anyWord != allWords) results = RunSearch(anyWord, limit);
+                try
+                {
+                    results = RunSearch(query, limit);
+                }
+                catch (SQLiteException ex)
+                {
+                    if (ex.ResultCode != SQLiteErrorCode.Error) throw;   // SQLITE_ERROR only: never busy/locked/corrupt
+                    string plainWords = BuildFtsQuery(query);
+                    results = plainWords != null ? RunSearch(plainWords, limit) : new List<KnowledgeEntry>();
+                }
             }
 
             // Bump references for returned entries
