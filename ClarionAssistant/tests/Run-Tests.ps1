@@ -343,6 +343,14 @@ if (-not $NodeOnly -and -not $InstallerOnly) {
                            "Services\McpJsonRpc.cs", "Services\IUiDispatcher.cs")
                Refs = @("System.dll", "System.Core.dll", "System.Web.Extensions.dll")
                Args = @($RepoDir) }
+            # A misnamed argument (read_file with file_path instead of path) is refused with the right names, through
+            # the REAL McpDispatcher, instead of running the handler with the required argument empty.
+            @{ Name = "McpDispatcher.MisnamedArgument.Test"
+               Sources = @("tests\McpDispatcher.MisnamedArgument.Test.cs", "tests\McpDispatcher.UiTimeout.Stubs.cs",
+                           "Services\McpDispatcher.cs", "Services\McpUiTimeoutPolicy.cs", "Services\McpCallContext.cs",
+                           "Services\McpJsonRpc.cs", "Services\IUiDispatcher.cs")
+               Refs = @("System.dll", "System.Core.dll", "System.Web.Extensions.dll")
+               Args = @($RepoDir) }
             # PR #198: apply_embed_edits never adopts a dirty embeditor or one under the CA Embeditor.
             @{ Name = "EmbedAdoptPolicy.Test"
                Sources = @("tests\EmbedAdoptPolicy.Test.cs", "Services\EmbedAdoptPolicy.cs")

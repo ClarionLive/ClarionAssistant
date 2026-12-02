@@ -5,7 +5,7 @@ using System.Threading;
 
 // Stand-in for McpToolRegistry.cs so the REAL McpDispatcher.cs, McpJsonRpc.cs, IUiDispatcher.cs,
 // McpUiTimeoutPolicy.cs and McpCallContext.cs compile standalone. The real registry drags in every IDE
-// service; the dispatcher only needs the six members below. Each fake tool runs on the "UI thread",
+// service; the dispatcher only needs the seven members below. Each fake tool runs on the "UI thread",
 // declares its own UiTimeoutSeconds and may claim a commit point - the surface under test (PR #198).
 namespace ClarionAssistant.Services
 {
@@ -91,6 +91,18 @@ namespace ClarionAssistant.Services
         }
 
         public List<Dictionary<string, object>> GetToolDefinitions() { return new List<Dictionary<string, object>>(); }
+
+        private readonly Dictionary<string, Dictionary<string, object>> _schemas =
+            new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Give a fake tool an input schema (McpDispatcher.MisnamedArgument.Test); none = null, as before.</summary>
+        public void SetSchema(string name, Dictionary<string, object> schema) { _schemas[name] = schema; }
+
+        public Dictionary<string, object> GetInputSchema(string toolName)
+        {
+            Dictionary<string, object> s;
+            return _schemas.TryGetValue(toolName, out s) ? s : null;
+        }
     }
 
     /// <summary>A "UI thread" that is a fresh background thread per call, optionally busy for StartDelayMs first.</summary>
