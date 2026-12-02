@@ -17,12 +17,16 @@ namespace ClarionAssistant.Services
         private bool _disposed;
 
         public KnowledgeService()
+            : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClarionAssistant", "memory.db"))
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string dir = Path.Combine(appData, "ClarionAssistant");
-            Directory.CreateDirectory(dir);
+        }
 
-            string dbPath = Path.Combine(dir, "memory.db");
+        /// <summary>Open (or create) the knowledge database at <paramref name="dbPath"/>. The default constructor
+        /// uses %APPDATA%\ClarionAssistant\memory.db; KnowledgeService.FtsQuery.Test passes a temporary file.</summary>
+        public KnowledgeService(string dbPath)
+        {
+            string dir = Path.GetDirectoryName(dbPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             _conn = new SQLiteConnection("Data Source=" + dbPath + ";Version=3;Journal Mode=WAL;");
             _conn.Open();
 
@@ -117,10 +121,61 @@ namespace ClarionAssistant.Services
             return id;
         }
 
+        /// <summary>
+        /// The FTS5 MATCH expression for a plain-text query: every word (split on white space and control characters)
+        /// as a quoted FTS5 string, an embedded " doubled, joined with a space (all words, FTS5's implicit AND) or with
+        /// OR (<paramref name="anyWord"/>); null when the query has no words. query_knowledge passed the agent's text
+        /// to MATCH as it was, so FTS5 read it as query syntax: "6.4.0", "Main.clw", "PRE:Field", "-tab", an unbalanced
+        /// quote or the words AND/OR/NOT failed with "fts5: syntax error", "no such column" or "unterminated string".
+        /// Quoted, a word is plain text, split by the table's tokenizer like the indexed text. Control characters split
+        /// words because FTS5 stops reading a quoted string at a NUL.
+        /// </summary>
+        public static string BuildFtsQuery(string query, bool anyWord = false)
+        {
+            if (query == null) return null;
+            var quoted = new List<string>();
+            var word = new StringBuilder();
+            foreach (char c in query + " ")
+            {
+                if (char.IsWhiteSpace(c) || char.IsControl(c))
+                {
+                    if (word.Length > 0) quoted.Add("\"" + word.ToString().Replace("\"", "\"\"") + "\"");
+                    word.Length = 0;
+                }
+                else word.Append(c);
+            }
+            return quoted.Count == 0 ? null : string.Join(anyWord ? " OR " : " ", quoted.ToArray());
+        }
+
+        /// <summary>
+        /// Entries matching ALL words of <paramref name="query"/>, ranked; when none does and the query has more than
+        /// one word, the entries matching ANY of them, ranked (BM25 puts those matching more words first). An empty
+        /// query lists the most recently updated entries. All words first keeps every query that found something
+        /// before returning exactly what it returned; the fallback is only for a query that found nothing, such as a
+        /// sentence. Not OR always: every returned entry is bumped (reference count, last referenced), which ranks the
+        /// startup injection, so a common word would push up to <paramref name="limit"/> loosely related entries.
+        /// </summary>
         public List<KnowledgeEntry> Search(string query, int limit = 20)
         {
+            string allWords = BuildFtsQuery(query);
+            var results = RunSearch(allWords, limit);
+            if (results.Count == 0 && allWords != null)
+            {
+                string anyWord = BuildFtsQuery(query, true);
+                if (anyWord != allWords) results = RunSearch(anyWord, limit);
+            }
+
+            // Bump references for returned entries
+            if (results.Count > 0)
+                BumpReferences(results);
+
+            return results;
+        }
+
+        private List<KnowledgeEntry> RunSearch(string ftsQuery, int limit)
+        {
             string sql;
-            if (string.IsNullOrWhiteSpace(query))
+            if (ftsQuery == null)
             {
                 sql = @"SELECT id, category, title, content, tags, confidence, last_referenced, reference_count, created_at
                         FROM knowledge_entries
@@ -142,8 +197,8 @@ namespace ClarionAssistant.Services
             var results = new List<KnowledgeEntry>();
             using (var cmd = new SQLiteCommand(sql, _conn))
             {
-                if (!string.IsNullOrWhiteSpace(query))
-                    cmd.Parameters.AddWithValue("@query", query);
+                if (ftsQuery != null)
+                    cmd.Parameters.AddWithValue("@query", ftsQuery);
                 cmd.Parameters.AddWithValue("@limit", limit);
 
                 using (var reader = cmd.ExecuteReader())
@@ -152,11 +207,6 @@ namespace ClarionAssistant.Services
                         results.Add(ReadEntry(reader));
                 }
             }
-
-            // Bump references for returned entries
-            if (results.Count > 0)
-                BumpReferences(results);
-
             return results;
         }
 

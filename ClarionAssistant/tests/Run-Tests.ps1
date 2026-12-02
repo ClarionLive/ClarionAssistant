@@ -335,6 +335,15 @@ if (-not $NodeOnly -and -not $InstallerOnly) {
                RepoRefs = @("lib\sqlite-fts5\System.Data.SQLite.dll")
                Copy = @("lib\sqlite-fts5\System.Data.SQLite.dll", "lib\sqlite-fts5\SQLite.Interop.dll")
                Platform = "x86" }
+            # query_knowledge searches with plain words: "6.4.0", "Main.clw", "PRE:Field", AND/NOT, '-' no longer reach
+            # FTS5 as query syntax ("fts5: syntax error"); all words first, any word when none matches all. Real
+            # knowledge database in a temp folder, FTS5 loaded.
+            @{ Name = "KnowledgeService.FtsQuery.Test"
+               Sources = @("tests\KnowledgeService.FtsQuery.Test.cs", "Services\KnowledgeService.cs")
+               Refs = @("System.dll", "System.Core.dll", "System.Data.dll")
+               RepoRefs = @("lib\sqlite-fts5\System.Data.SQLite.dll")
+               Copy = @("lib\sqlite-fts5\System.Data.SQLite.dll", "lib\sqlite-fts5\SQLite.Interop.dll")
+               Platform = "x86" }
             # PR #198: the UI-thread tool timeout (setting + per-tool budget) through the REAL McpDispatcher,
             # registry stubbed. Gets the project dir to check the real registry still declares the budgets.
             @{ Name = "McpDispatcher.UiTimeout.Test"
