@@ -17,12 +17,16 @@ namespace ClarionAssistant.Services
         private bool _disposed;
 
         public KnowledgeService()
+            : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClarionAssistant", "memory.db"))
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string dir = Path.Combine(appData, "ClarionAssistant");
-            Directory.CreateDirectory(dir);
+        }
 
-            string dbPath = Path.Combine(dir, "memory.db");
+        /// <summary>Open (or create) the knowledge database at <paramref name="dbPath"/>. The default constructor
+        /// uses %APPDATA%\ClarionAssistant\memory.db; KnowledgeService.FtsQuery.Test passes a temporary file.</summary>
+        public KnowledgeService(string dbPath)
+        {
+            string dir = Path.GetDirectoryName(dbPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             _conn = new SQLiteConnection("Data Source=" + dbPath + ";Version=3;Journal Mode=WAL;");
             _conn.Open();
 
@@ -117,10 +121,71 @@ namespace ClarionAssistant.Services
             return id;
         }
 
+        /// <summary>
+        /// The query as plain words for FTS5 MATCH: every word (split on white space and control characters) as a
+        /// quoted FTS5 string, an embedded " doubled, joined with a space (all words, FTS5's implicit AND); null when
+        /// the query has no words. Quoted, a word is plain text, split by the table's tokenizer like the indexed text,
+        /// so "6.4.0" finds 6.4.0 and "PRE:Field" finds PRE:Field. Control characters split words because FTS5 stops
+        /// reading a quoted string at a NUL.
+        /// </summary>
+        public static string BuildFtsQuery(string query)
+        {
+            if (query == null) return null;
+            var quoted = new List<string>();
+            var word = new StringBuilder();
+            foreach (char c in query + " ")
+            {
+                if (char.IsWhiteSpace(c) || char.IsControl(c))
+                {
+                    if (word.Length > 0) quoted.Add("\"" + word.ToString().Replace("\"", "\"\"") + "\"");
+                    word.Length = 0;
+                }
+                else word.Append(c);
+            }
+            return quoted.Count == 0 ? null : string.Join(" ", quoted.ToArray());
+        }
+
+        /// <summary>
+        /// Entries matching <paramref name="query"/>, ranked; an empty query lists the most recently updated entries.
+        /// The query goes to FTS5 MATCH as written first, so every query that worked before keeps its meaning and its
+        /// results: OR / AND / NOT, prefix*, column:term, "phrases". Only when FTS5 REJECTS it as query syntax (SQLITE_ERROR:
+        /// "fts5: syntax error", "no such column", "unterminated string"), which ordinary text such as "6.4.0",
+        /// "Main.clw", "PRE:Field" or "-tab" did, is it searched again as plain words, all of them required
+        /// (<see cref="BuildFtsQuery"/>). Before, that rejection reached query_knowledge as an exception. In the retry
+        /// operators are words too: "Main.clw OR CRLF" requires the word "or". SQLITE_ERROR also covers a schema
+        /// error (no such table / column); that fails the retry the same way and is thrown as before. Busy, locked
+        /// and corrupt are other codes and are never retried.
+        /// </summary>
         public List<KnowledgeEntry> Search(string query, int limit = 20)
         {
-            string sql;
+            List<KnowledgeEntry> results;
             if (string.IsNullOrWhiteSpace(query))
+                results = RunSearch(null, limit);
+            else
+            {
+                try
+                {
+                    results = RunSearch(query, limit);
+                }
+                catch (SQLiteException ex)
+                {
+                    if (ex.ResultCode != SQLiteErrorCode.Error) throw;   // SQLITE_ERROR only: never busy/locked/corrupt
+                    string plainWords = BuildFtsQuery(query);
+                    results = plainWords != null ? RunSearch(plainWords, limit) : new List<KnowledgeEntry>();
+                }
+            }
+
+            // Bump references for returned entries
+            if (results.Count > 0)
+                BumpReferences(results);
+
+            return results;
+        }
+
+        private List<KnowledgeEntry> RunSearch(string ftsQuery, int limit)
+        {
+            string sql;
+            if (ftsQuery == null)
             {
                 sql = @"SELECT id, category, title, content, tags, confidence, last_referenced, reference_count, created_at
                         FROM knowledge_entries
@@ -142,8 +207,8 @@ namespace ClarionAssistant.Services
             var results = new List<KnowledgeEntry>();
             using (var cmd = new SQLiteCommand(sql, _conn))
             {
-                if (!string.IsNullOrWhiteSpace(query))
-                    cmd.Parameters.AddWithValue("@query", query);
+                if (ftsQuery != null)
+                    cmd.Parameters.AddWithValue("@query", ftsQuery);
                 cmd.Parameters.AddWithValue("@limit", limit);
 
                 using (var reader = cmd.ExecuteReader())
@@ -152,11 +217,6 @@ namespace ClarionAssistant.Services
                         results.Add(ReadEntry(reader));
                 }
             }
-
-            // Bump references for returned entries
-            if (results.Count > 0)
-                BumpReferences(results);
-
             return results;
         }
 
