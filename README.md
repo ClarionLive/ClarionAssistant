@@ -96,9 +96,14 @@ For building from source. Windows PowerShell 5.1 reads a `.ps1` without a byte-o
 
 When Claude called a Clarion Assistant tool with the wrong argument name, such as `read_file` with `file_path` instead of `path`, the tool ran as if the argument were empty. `read_file` then answered with a path policy refusal that "cannot be overridden", so Claude gave up on the tool instead of correcting the name. A call that is missing an argument and carries one the tool does not know is now stopped before anything runs, and the answer names both: *Use 'path' instead of 'file_path'*. A call that only leaves an argument out, or only carries an extra one, runs as before.
 
+<!-- release-docs: covered=knowledge -->
+### `query_knowledge` finds version numbers, file names and `PRE:Field` names, by geircodes ([PR #332](https://github.com/ClarionLive/ClarionAssistant/pull/332))
+
+Searching the saved knowledge for ordinary text such as `6.4.0`, `Main.clw`, `PRE:Field` or `-tab` failed with an error, because the search engine read the punctuation as its own query syntax. A query it rejects is now searched again as plain words, and entries holding all of them are returned. Queries that worked before are unchanged, operators included (`OR`, `NOT`, `prefix*`, `title:term`, `"phrases"`). In the second search operators count as words: `Main.clw OR CRLF` looks for the word "or" too.
+
 ### Thanks
 
-- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame; [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328) and [PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329): the scripts working under Windows PowerShell 5.1, with a guard that keeps them that way; [PR #331](https://github.com/ClarionLive/ClarionAssistant/pull/331): misnamed tool arguments named instead of ignored.
+- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame; [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328) and [PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329): the scripts working under Windows PowerShell 5.1, with a guard that keeps them that way; [PR #331](https://github.com/ClarionLive/ClarionAssistant/pull/331): misnamed tool arguments named instead of ignored; [PR #332](https://github.com/ClarionLive/ClarionAssistant/pull/332): knowledge searches that no longer fail on ordinary text.
 - **[@KevinErskine](https://github.com/KevinErskine)** &mdash; [#309](https://github.com/ClarionLive/ClarionAssistant/issues/309): the report on the installer's settings.json entries.
 
 ---
