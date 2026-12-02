@@ -91,9 +91,14 @@ In the CA Editor and CA Embeditor, a declaration whose label is spelled like a s
 
 For building from source. Windows PowerShell 5.1 reads a `.ps1` without a byte-order mark in the ANSI code page, so an em-dash in a string is read partly as a closing quote. Under 5.1, `tests\Run-Tests.ps1` stopped with 22 parse errors, and `Check-ReleaseDocs.ps1` parsed but turned its commit check into a string, so it reported PASS without checking anything. Every PowerShell script with a non-ASCII character now starts with a BOM, and a new harness, `tests\ScriptBom.SourceScan.ps1`, fails any that does not. PowerShell 7 was never affected. Separately, `installer\tests\Configure.EncodingTest.ps1` no longer prints a `Get-Host` error in place of its host and code page line under 5.1, which stopped a redirected `Run-Tests.ps1` run at that harness.
 
+<!-- release-docs: covered=mcp -->
+### A tool called with a misnamed argument says which name to use, by geircodes ([PR #331](https://github.com/ClarionLive/ClarionAssistant/pull/331))
+
+When Claude called a Clarion Assistant tool with the wrong argument name, such as `read_file` with `file_path` instead of `path`, the tool ran as if the argument were empty. `read_file` then answered with a path policy refusal that "cannot be overridden", so Claude gave up on the tool instead of correcting the name. A call that is missing an argument and carries one the tool does not know is now stopped before anything runs, and the answer names both: *Use 'path' instead of 'file_path'*. A call that only leaves an argument out, or only carries an extra one, runs as before.
+
 ### Thanks
 
-- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame; [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328) and [PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329): the scripts working under Windows PowerShell 5.1, with a guard that keeps them that way.
+- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame; [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328) and [PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329): the scripts working under Windows PowerShell 5.1, with a guard that keeps them that way; [PR #331](https://github.com/ClarionLive/ClarionAssistant/pull/331): misnamed tool arguments named instead of ignored.
 - **[@KevinErskine](https://github.com/KevinErskine)** &mdash; [#309](https://github.com/ClarionLive/ClarionAssistant/issues/309): the report on the installer's settings.json entries.
 
 ---
