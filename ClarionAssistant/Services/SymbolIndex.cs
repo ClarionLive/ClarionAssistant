@@ -644,6 +644,101 @@ namespace ClarionAssistant.Services
             catch (Exception) { return label; }
         }
 
+        // ================================================================== EQUATE hover cards
+        // The index keeps an EQUATE's type ("EQUATE") but not its value. The declaration line the indexer stores with
+        // the row (symbols.source_preview) has both, and the trailing comment, which is what the language server's
+        // card shows. Shared by the local layer's index card and the host's CodeGraph hover card, as LocationLine is.
+
+        internal const string SourcePreviewSql = "SELECT source_preview FROM symbols WHERE id = @id";
+
+        /// <summary>True when <paramref name="s"/> is an EQUATE (its Params holds the declared type).</summary>
+        public static bool IsEquate(CodeGraphSymbol s)
+        {
+            return s != null && string.Equals(s.Params, "EQUATE", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>The declaration line the indexer stored for row <paramref name="id"/>, as stored, or null when
+        /// the row has none or the DB is missing or busy. A primary-key lookup.</summary>
+        public string SourcePreviewOf(long id, bool fastOnly = false)
+        {
+            if (id <= 0) return null;
+            string found = null;
+            WithConnection(conn =>
+            {
+                using (var cmd = new SQLiteCommand(SourcePreviewSql, conn))
+                {
+                    cmd.CommandTimeout = 0;
+                    cmd.Parameters.AddWithValue("@id", id);
+                    object v = cmd.ExecuteScalar();
+                    found = (v == null || v is DBNull) ? null : v.ToString();
+                }
+            }, fastOnly);
+            return found;
+        }
+
+        /// <summary>The code line an EQUATE's hover card shows: <paramref name="preview"/>, trimmed, when it is the
+        /// one-line declaration of <paramref name="name"/> as an EQUATE ("Max  EQUATE(10) !limit"), so the card
+        /// carries the value. The label may be the name itself or, in an ITEMIZE with a PRE, the part after the
+        /// prefix (name "Pfx:Red", line "Red  EQUATE"). A line whose parentheses do not balance outside strings and
+        /// comments is not trusted: the library DB rebuilds an equate's line from a value cut at its first ')'
+        /// ("X EQUATE(BOR(A,B)"). A line the indexer cut at its 200-character limit, or one that continues with
+        /// '|', ends in " …". Null for anything else; the card then keeps its type line.</summary>
+        public static string EquateDeclarationLine(string name, string preview)
+        {
+            if (string.IsNullOrEmpty(name) || string.IsNullOrWhiteSpace(preview)) return null;
+            string t = preview.Trim();
+            if (t.IndexOf('\n') >= 0 || t.IndexOf('\r') >= 0) return null;
+            int i = 0;
+            while (i < t.Length && t[i] != ' ' && t[i] != '\t') i++;
+            string label = t.Substring(0, i);
+            bool named = string.Equals(label, name, StringComparison.OrdinalIgnoreCase) ||
+                         (label.Length > 0 && name.EndsWith(":" + label, StringComparison.OrdinalIgnoreCase));
+            if (!named) return null;
+            while (i < t.Length && (t[i] == ' ' || t[i] == '\t')) i++;
+            if (string.Compare(t, i, "EQUATE", 0, 6, StringComparison.OrdinalIgnoreCase) != 0) return null;
+            int e = i + 6;
+            if (e < t.Length && (char.IsLetterOrDigit(t[e]) || t[e] == '_' || t[e] == ':')) return null;   // EQUATEX
+            // Parentheses outside '...' strings, up to a '!' comment. A line the indexer cut short may stop
+            // inside them, so balance is only required of a line it did not cut.
+            bool cut = t.Length >= PreviewLimit;
+            int depth = 0;
+            bool inStr = false, continued = false;
+            for (int k = e; k < t.Length; k++)
+            {
+                char ch = t[k];
+                if (inStr) { if (ch == '\'') inStr = false; continue; }   // '' re-enters on the next quote
+                if (ch == '\'') inStr = true;
+                else if (ch == '!') break;
+                else if (ch == '(') depth++;
+                else if (ch == ')' && --depth < 0) return null;
+                else if (ch == '|')
+                {
+                    string rest = t.Substring(k + 1).TrimStart();   // a '|' that ends the line, before any comment
+                    if (rest.Length == 0 || rest[0] == '!') { continued = true; break; }
+                }
+            }
+            if (!cut && !continued && (depth != 0 || inStr)) return null;
+            return cut || continued ? t + " …" : t;   // " ..." as one character
+        }
+
+        /// <summary>The length the indexer cuts a stored declaration line to (ClarionParser.Preview).</summary>
+        private const int PreviewLimit = 200;
+
+        /// <summary><paramref name="text"/> with the characters markdown reads as formatting backslash-escaped, for
+        /// plain text on a hover card's detail line. The library pseudo-project's name, "__Libraries__", otherwise
+        /// renders as a bold "Libraries", and an '_' or '*' in a name can start emphasis.</summary>
+        public static string EscapeMarkdown(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            var sb = new System.Text.StringBuilder(text.Length + 8);
+            foreach (char c in text)
+            {
+                if (c == '\\' || c == '`' || c == '*' || c == '_' || c == '[' || c == ']' || c == '<' || c == '>') sb.Append('\\');
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
         // ================================================================== plumbing
 
         private static string EscapeLike(string s)

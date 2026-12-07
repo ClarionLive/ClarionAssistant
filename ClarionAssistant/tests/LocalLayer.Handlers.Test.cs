@@ -381,6 +381,47 @@ static class LocalLayerHandlersTest
         }
     }
 
+    static void EquateCardHelpers()
+    {
+        Console.WriteLine("\nhover: an EQUATE card's declaration line, and the detail line's markdown escaping");
+        Check("EquateDeclarationLine: the declaration of the name -> the line, trimmed, value and comment kept",
+            SymbolIndex.EquateDeclarationLine("Max", "  Max     EQUATE(10) !limit  ") == "Max     EQUATE(10) !limit");
+        Check("EquateDeclarationLine: case-insensitive label and keyword, a tab separator, no value (an ITEMIZE member)",
+            SymbolIndex.EquateDeclarationLine("MAX", "max\tequate(1)") == "max\tequate(1)" &&
+            SymbolIndex.EquateDeclarationLine("Red", "Red  EQUATE") == "Red  EQUATE");
+        Check("EquateDeclarationLine: a prefixed name and its bare label (ITEMIZE,PRE) -> the line",
+            SymbolIndex.EquateDeclarationLine("Col:Red", "Red  EQUATE") == "Red  EQUATE");
+        Check("EquateDeclarationLine: another label, a longer keyword, not an EQUATE, or no line -> null",
+            SymbolIndex.EquateDeclarationLine("Max", "Min  EQUATE(1)") == null &&
+            SymbolIndex.EquateDeclarationLine("Max", "MaxValue  EQUATE(1)") == null &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max  EQUATEX(1)") == null &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max  LONG(1)") == null &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max") == null &&
+            SymbolIndex.EquateDeclarationLine("Max", null) == null && SymbolIndex.EquateDeclarationLine("Max", "   ") == null);
+        Check("EquateDeclarationLine: spaces before the value, a comment right after the keyword, nested parentheses -> the line",
+            SymbolIndex.EquateDeclarationLine("Max", "Max  EQUATE  (10)") == "Max  EQUATE  (10)" &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max EQUATE!c") == "Max EQUATE!c" &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max  EQUATE(BOR(1,2)) !both") == "Max  EQUATE(BOR(1,2)) !both");
+        Check("EquateDeclarationLine: parentheses inside a string or the comment do not count",
+            SymbolIndex.EquateDeclarationLine("Max", "Max  EQUATE(')(') !a (b") == "Max  EQUATE(')(') !a (b");
+        Check("EquateDeclarationLine: a value cut at its first ')' (the library DB's rebuilt line) -> null, not a wrong value",
+            SymbolIndex.EquateDeclarationLine("Max", "Max EQUATE(BOR(1,2)") == null &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max EQUATE(1))") == null &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max EQUATE('a)") == null);
+        Check("EquateDeclarationLine: a line continued with '|' (before any comment) -> the line, marked as continued",
+            SymbolIndex.EquateDeclarationLine("Max", "Max  EQUATE(BOR(1, |") == "Max  EQUATE(BOR(1, | …" &&
+            SymbolIndex.EquateDeclarationLine("Max", "Max  EQUATE(1 + |  ! more") == "Max  EQUATE(1 + |  ! more …");
+        string longLine = "Max  EQUATE('" + new string('x', 187);   // 200 characters, cut inside the string
+        Check("EquateDeclarationLine: a line the indexer cut at 200 characters -> the line, marked as cut",
+            longLine.Length == 200 && SymbolIndex.EquateDeclarationLine("Max", longLine) == longLine + " …");
+        Check("EquateDeclarationLine: a stored line with a line break -> null",
+            SymbolIndex.EquateDeclarationLine("Max", "Max  EQUATE(1)\nX") == null);
+        Check("EscapeMarkdown: emphasis, code, link and html characters are escaped; plain text and null pass through",
+            SymbolIndex.EscapeMarkdown("EQUATE  (global)  (__Libraries__)") == "EQUATE  (global)  (\\_\\_Libraries\\_\\_)" &&
+            SymbolIndex.EscapeMarkdown("a*b`c[d]<e>\\f") == "a\\*b\\`c\\[d\\]\\<e\\>\\\\f" &&
+            SymbolIndex.EscapeMarkdown("LONG  (local)") == "LONG  (local)" && SymbolIndex.EscapeMarkdown(null) == null);
+    }
+
     static void KeywordSlotAndEquateScope(List<string> log)
     {
         Console.WriteLine("\nhover: a keyword in a declaration slot, and equates scoped to the include closure");
@@ -402,6 +443,10 @@ static class LocalLayerHandlersTest
             Sym(cn, "Dup", "variable", @"C:\src\seen.inc", "global", "EQUATE");
             Sym(cn, "MyQType", "variable", @"C:\src\types.clw", "global", "QUEUE,TYPE");
             Sym(cn, "Password", "procedure", @"C:\src\pw.clw", "global", "(STRING pX)");
+            // 'Seen' carries the declaration line the indexer stores, and belongs to the index's library
+            // pseudo-project, whose name is markdown emphasis if the card does not escape it. 'Dup' has no line.
+            Exec(cn, "INSERT INTO projects (id, name) VALUES (2, '__Libraries__')");
+            Exec(cn, "UPDATE symbols SET source_preview = 'Seen      EQUATE(-42) !the answer', project_id = 2 WHERE name = 'Seen'");
         }
         using (var cn = new System.Data.SQLite.SQLiteConnection("Data Source=" + lib + ";Version=3;"))
         {
@@ -507,8 +552,13 @@ static class LocalLayerHandlersTest
 
             // Equate scope: the include closure.
             var hSeen = SlotHover(14, "Seen", o);
-            Check("an EQUATE from an included .inc -> its index card, authoritative",
-                Kind(hSeen) == "index" && (bool)hSeen["authoritative"], Json(hSeen));
+            // An EQUATE's card is a FALLBACK: the server's card names the value, which the index row does not hold.
+            Check("an EQUATE from an included .inc -> its index card, a FALLBACK for the server's card",
+                Kind(hSeen) == "index" && !(bool)hSeen["authoritative"] && (bool)hSeen["fallback"], Json(hSeen));
+            Check("...whose code line is the stored declaration line, value and comment included",
+                Contents(hSeen).StartsWith("```clarion\nSeen      EQUATE(-42) !the answer\n```\n"), Json(hSeen));
+            Check("...and whose detail line escapes the library pseudo-project's name (no bold 'Libraries')",
+                Contents(hSeen).Contains("(\\_\\_Libraries\\_\\_)"), Json(hSeen));
             Check("...and its location is a clickable link: [seen.inc:1](file:///C:/src/seen.inc#L1)",
                 Contents(hSeen).Contains("[seen.inc:1](file:///C:/src/seen.inc#L1)"), Json(hSeen));
             Check("LocationLink: an absolute path -> a file: link with the 1-based line as #L<n>",
@@ -535,6 +585,11 @@ static class LocalLayerHandlersTest
             var hDup = SlotHover(14, "Dup", o);
             Check("two same-named equates in one DB, the out-of-scope one first -> the included one",
                 Kind(hDup) == "index" && Contents(hDup).Contains("seen.inc"), Json(hDup));
+            Check("...a row with no stored declaration line keeps the type line, and is still a FALLBACK",
+                Contents(hDup).StartsWith("```clarion\nDup EQUATE\n```\n") && (bool)hDup["fallback"] && !(bool)hDup["authoritative"], Json(hDup));
+            var hType2 = SlotHover(10, "MyQType", o);
+            Check("a non-EQUATE variable from the index stays authoritative (the owner decision, H4)",
+                Kind(hType2) == "index" && (bool)hType2["authoritative"] && !(bool)hType2["fallback"], Json(hType2));
             var mine = log.Skip(logStart).ToList();
             Check("...and no hover in this section logged an error",
                 mine.Count > 0 && !mine.Any(l => l.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0),
@@ -880,6 +935,7 @@ static class LocalLayerHandlersTest
 
         CompletionAndHover(log);
         KeywordSlotAndEquateScope(log);
+        EquateCardHelpers();
         BuiltinCallHover(log);
         BuiltinCallShadowedByProcedure(log);
 
