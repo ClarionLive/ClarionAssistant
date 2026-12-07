@@ -2273,7 +2273,7 @@ namespace ClarionAssistant.Services
                     if (!p.Open(db)) return null;
                     var sym = SymbolIndex.FirstVisibleByName(p, word, contextFile, closureDbs, s => IsUnreachableLocalVariable(p, s));
                     if (sym == null) return null;
-                    string contents = CgHoverText(sym, sourceLabel);
+                    string contents = CgHoverText(sym, sourceLabel, db);
                     if (string.IsNullOrEmpty(contents)) return null;
                     return WrapResult(new Dictionary<string, object> { { "contents", contents } });
                 }
@@ -2302,26 +2302,36 @@ namespace ClarionAssistant.Services
         /// <summary>Markdown hover text for a CodeGraph symbol: a fenced signature line (name + params +
         /// return type) followed by a detail line (type · member-of-parent · source) and the declaration's
         /// location link, as the index card has. The source is the symbol's project name when set, else
-        /// <paramref name="sourceLabel"/>. Null when empty.</summary>
-        private static string CgHoverText(CodeGraphSymbol s, string sourceLabel)
+        /// <paramref name="sourceLabel"/>. An EQUATE found in <paramref name="db"/> shows its stored declaration
+        /// line, which has its value, as the local layer's index card does. Null when empty.</summary>
+        private static string CgHoverText(CodeGraphSymbol s, string sourceLabel, string db = null)
         {
             if (s == null || string.IsNullOrEmpty(s.Name)) return null;
 
-            string sig = s.Name;
-            bool isData = string.Equals(s.Type, "variable", StringComparison.OrdinalIgnoreCase);
-            if (!string.IsNullOrEmpty(s.Params))
+            string sig = null;
+            if (!string.IsNullOrEmpty(db) && SymbolIndex.IsEquate(s))
             {
-                if (isData) sig += "  " + s.Params;   // data member: "Class.Field  BYTE" (Params holds the type)
-                else sig += s.Params.TrimStart().StartsWith("(") ? s.Params : "(" + s.Params + ")";  // method
+                var idx = SymbolIndex.For(db);
+                if (idx != null) sig = SymbolIndex.EquateDeclarationLine(s.Name, idx.SourcePreviewOf(s.Id));
             }
-            if (!string.IsNullOrEmpty(s.ReturnType)) sig += " → " + s.ReturnType;
+            if (sig == null)
+            {
+                sig = s.Name;
+                bool isData = string.Equals(s.Type, "variable", StringComparison.OrdinalIgnoreCase);
+                if (!string.IsNullOrEmpty(s.Params))
+                {
+                    if (isData) sig += "  " + s.Params;   // data member: "Class.Field  BYTE" (Params holds the type)
+                    else sig += s.Params.TrimStart().StartsWith("(") ? s.Params : "(" + s.Params + ")";  // method
+                }
+                if (!string.IsNullOrEmpty(s.ReturnType)) sig += " → " + s.ReturnType;
+            }
 
             var bits = new List<string>();
             if (!string.IsNullOrEmpty(s.Type)) bits.Add(s.Type);
             if (!string.IsNullOrEmpty(s.ParentName)) bits.Add("member of " + s.ParentName);
             bits.Add(!string.IsNullOrEmpty(s.ProjectName) ? s.ProjectName : sourceLabel);
 
-            return "```clarion\n" + sig + "\n```\n\n" + string.Join(" · ", bits) +
+            return "```clarion\n" + sig + "\n```\n\n" + SymbolIndex.EscapeMarkdown(string.Join(" · ", bits)) +
                    SymbolIndex.LocationLine(s.FilePath, s.LineNumber);
         }
 
