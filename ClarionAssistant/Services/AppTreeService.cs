@@ -2076,37 +2076,44 @@ namespace ClarionAssistant.Services
         /// <returns>Status message</returns>
         public string ExportTxa(string txaPath)
         {
+            // Application.ExportAll pumps messages (DoEvents) while it waits for the export file, so other
+            // UI-thread work (e.g. a Modern Data pad refresh) can call ExportTxa again in the middle of an
+            // export. Refuse that nested call instead of starting a second export of the same app.
+            if (_exportTxaRunning)
+                return "Error: A TXA export is already running — try again when it has finished";
+
+            _exportTxaRunning = true;
             try
             {
-                var win32App = GetWin32App();
-                if (win32App == null)
+                var app = GetAppObject();
+                if (app == null)
                     return "Error: No .app file is currently open";
 
-                // Call Export(string txaName, bool all) — always export all
-                var exportMethod = win32App.GetType().GetMethod("Export", AllInstance,
-                    null, new Type[] { typeof(string), typeof(bool) }, null);
+                // ExportAll returns false without exporting while the app is busy.
+                object busy = GetProp(app, "IsBusy");
+                if (busy is bool && (bool)busy)
+                    return "Error: The application is busy — try the export again when it is idle";
+
+                // Application.ExportAll is the managed wrapper that ClarionCL /ax, the Application browser's
+                // export button and the IDE's binary-to-text conversion use. It deletes txaPath, exports to a
+                // temp name, waits until that file can be opened exclusively, then moves it to txaPath.
+                // Calling Win32App.Export directly left the .txa locked (no sharing) by Clarion.exe until
+                // the IDE exited.
+                var exportMethod = app.GetType().GetMethod("ExportAll", AllInstance,
+                    null, new Type[] { typeof(string) }, null);
 
                 if (exportMethod == null)
-                    return "Error: Export method not found on Win32App";
+                    return "Error: ExportAll method not found on Application";
 
-                bool result = (bool)exportMethod.Invoke(win32App, new object[] { txaPath, true });
+                bool result = (bool)exportMethod.Invoke(app, new object[] { txaPath });
 
                 if (!result)
                     return "Error: Export returned false — export may have failed";
 
-                // Verify the file was created (retry briefly — IDE may not have flushed to disk yet)
-                bool fileFound = false;
-                for (int i = 0; i < 10; i++)
-                {
-                    if (System.IO.File.Exists(txaPath))
-                    {
-                        fileFound = true;
-                        break;
-                    }
-                    System.Threading.Thread.Sleep(200);
-                }
-                if (!fileFound)
-                    return "Error: Export completed but TXA file was not created at " + txaPath;
+                // ExportAll has already moved the file into place when it returns. It still returns true when
+                // that move and its copy fallback both failed; it then deletes the temp file too.
+                if (!System.IO.File.Exists(txaPath))
+                    return "Error: The export ran, but the IDE could not move its temporary export file to " + txaPath + " — nothing was written there";
 
                 long fileSize = new System.IO.FileInfo(txaPath).Length;
                 return "Exported entire app to " + txaPath + " (" + fileSize + " bytes)";
@@ -2115,7 +2122,14 @@ namespace ClarionAssistant.Services
             {
                 return "Error: " + (ex.InnerException?.Message ?? ex.Message);
             }
+            finally
+            {
+                _exportTxaRunning = false;
+            }
         }
+
+        // True while ExportTxa runs (UI thread only). Static: callers create their own AppTreeService.
+        private static bool _exportTxaRunning;
 
         /// <summary>
         /// DIAGNOSTIC reflection explorer (pure MANAGED reflection only — never reinterprets native pointers;

@@ -759,7 +759,7 @@ namespace ClarionAssistant.Terminal
         /// </summary>
         public static void RefreshPadSources()
         {
-            // (1) Whole-app .txa — silent Export(path, all=TRUE), validated. Source for Local/Global Data.
+            // (1) Whole-app .txa — silent ExportTxa (Application.ExportAll, no dialog), validated. Source for Local/Global Data.
             try
             {
                 string tmp = Path.Combine(Path.GetTempPath(), "ClarionModernData_wholeapp.txa");
