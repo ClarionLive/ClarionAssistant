@@ -287,6 +287,7 @@
     <Compile Include="Services\MarkdownChunker.cs" />
     <Compile Include="Services\InstanceCoordinationService.cs" />
     <Compile Include="Services\ClarionTraceService.cs" />
+    <Compile Include="Services\CallerSqlGuard.cs" />
     <Compile Include="Services\EverythingService.cs" />
     <Compile Include="Services\McpPathPolicy.cs" />
     <Compile Include="Services\McpPathGate.cs" />

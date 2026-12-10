@@ -133,6 +133,7 @@ namespace ClarionAssistant.Services
                 using (var conn = new SQLiteConnection(connStr))
                 {
                     conn.Open();
+                    CallerSqlGuard.Apply(conn);   // no ATTACH / VACUUM INTO / directory pragmas from the caller's SQL
                     using (var cmd = new SQLiteCommand(sql, conn))
                     {
                         using (var reader = cmd.ExecuteReader())

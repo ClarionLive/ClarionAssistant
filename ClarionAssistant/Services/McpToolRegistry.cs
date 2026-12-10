@@ -2513,9 +2513,15 @@ COMMON QUERIES:
                         && !trimmed.StartsWith("PRAGMA", StringComparison.OrdinalIgnoreCase))
                         return "Error: only SELECT/WITH/PRAGMA queries are allowed (read-only)";
 
-                    // Find the database
+                    // Find the database. A db_path the caller names is judged by the same path policy as read_file
+                    // before File.Exists or SQLite touches it (on a UNC path that is already an SMB connection).
                     if (string.IsNullOrEmpty(dbPath))
                         dbPath = FindCodeGraphDb();
+                    else
+                    {
+                        string refusal = McpPathGate.GatePath("query_codegraph", dbPath, PathAccess.Read, _workspace, out dbPath);
+                        if (refusal != null) return refusal;
+                    }
 
                     if (string.IsNullOrEmpty(dbPath) || !File.Exists(dbPath))
                         return "Error: CodeGraph database not found. Specify db_path or ensure a .codegraph.db exists next to the open solution." + NoSolutionSuffix();
@@ -4827,27 +4833,35 @@ IdeOnly = true,
             public SchemaGraphService Service;
             public string Path;
             public string Tier;
+            /// <summary>Set when the path policy refused the caller's db_path; Service is then null.</summary>
+            public string Refusal;
             public string Stamp(string result)
             {
                 return "SchemaGraph db: " + Path + "  [chosen by: " + Tier + "]\n" + result;
             }
             /// <summary>The not-found reply. Service is null; Tier then carries the miss note (which
-            /// .dctx to ingest), if FindSchemaGraphDb had one.</summary>
+            /// .dctx to ingest), if FindSchemaGraphDb had one. A path-policy refusal is returned as is.</summary>
             public string NotFoundMessage()
             {
+                if (Refusal != null) return Refusal;
                 return "Error: SchemaGraph database not found"
                      + (string.IsNullOrEmpty(Tier) ? "" : " - " + Tier)
                      + ". Run ingest_schema first or provide db_path.";
             }
         }
 
-        // Never null: when no database is found, Service is null and Tier carries the reason.
-        private SchemaDb GetSchemaGraph(Dictionary<string, object> args)
+        // Never null: when no database is found, Service is null and Tier carries the reason (Refusal, when the path
+        // policy refused it; NotFoundMessage returns either). A db_path the caller names is judged by the same path policy as read_file before SQLite opens it.
+        private SchemaDb GetSchemaGraph(string tool, Dictionary<string, object> args)
         {
             string tier;
             string dbPath = McpJsonRpc.GetString(args, "db_path");
             if (!string.IsNullOrEmpty(dbPath))
+            {
+                string refusal = McpPathGate.GatePath(tool, dbPath, PathAccess.Read, _workspace, out dbPath);
+                if (refusal != null) return new SchemaDb { Service = null, Path = null, Refusal = refusal };
                 tier = "db_path argument";
+            }
             else
                 dbPath = FindSchemaGraphDb(out tier);
             if (string.IsNullOrEmpty(dbPath))
@@ -5391,7 +5405,14 @@ IdeOnly = true,
                     if (string.IsNullOrEmpty(connStr))
                         return "Error: connection_string is required";
 
+                    // A db_path the caller names is created or rewritten here, so it is judged by the same path
+                    // policy as write_file before anything touches it.
                     string dbPath = McpJsonRpc.GetString(args, "db_path");
+                    if (!string.IsNullOrEmpty(dbPath))
+                    {
+                        string refusal = McpPathGate.GatePath("ingest_sql_database", dbPath, PathAccess.Write, _workspace, out dbPath);
+                        if (refusal != null) return refusal;
+                    }
                     if (string.IsNullOrEmpty(dbPath))
                         dbPath = FindSchemaGraphDb();
                     if (string.IsNullOrEmpty(dbPath))
@@ -5432,7 +5453,7 @@ IdeOnly = true,
                     if (string.IsNullOrEmpty(sql))
                         return "Error: sql parameter is required";
 
-                    var db = GetSchemaGraph(args);
+                    var db = GetSchemaGraph("query_schema", args);
                     var service = db.Service;
                     if (service == null)
                         return db.NotFoundMessage();
@@ -5458,7 +5479,7 @@ IdeOnly = true,
                     if (string.IsNullOrEmpty(pattern))
                         return "Error: pattern is required";
 
-                    var db = GetSchemaGraph(args);
+                    var db = GetSchemaGraph("search_tables", args);
                     var service = db.Service;
                     if (service == null)
                         return db.NotFoundMessage();
@@ -5484,7 +5505,7 @@ IdeOnly = true,
                     if (string.IsNullOrEmpty(name))
                         return "Error: name is required";
 
-                    var db = GetSchemaGraph(args);
+                    var db = GetSchemaGraph("get_table", args);
                     var service = db.Service;
                     if (service == null)
                         return db.NotFoundMessage();
@@ -5510,7 +5531,7 @@ IdeOnly = true,
                     if (string.IsNullOrEmpty(pattern))
                         return "Error: pattern is required";
 
-                    var db = GetSchemaGraph(args);
+                    var db = GetSchemaGraph("search_columns", args);
                     var service = db.Service;
                     if (service == null)
                         return db.NotFoundMessage();
@@ -5536,7 +5557,7 @@ IdeOnly = true,
                     if (string.IsNullOrEmpty(table))
                         return "Error: table is required";
 
-                    var db = GetSchemaGraph(args);
+                    var db = GetSchemaGraph("get_relationships", args);
                     var service = db.Service;
                     if (service == null)
                         return db.NotFoundMessage();
@@ -5561,7 +5582,7 @@ IdeOnly = true,
                     if (string.IsNullOrEmpty(names))
                         return "Error: names is required";
 
-                    var db = GetSchemaGraph(args);
+                    var db = GetSchemaGraph("validate_names", args);
                     var service = db.Service;
                     if (service == null)
                         return db.NotFoundMessage();
@@ -5581,7 +5602,7 @@ IdeOnly = true,
                 RequiresUiThread = false,
                 Handler = args =>
                 {
-                    var db = GetSchemaGraph(args);
+                    var db = GetSchemaGraph("schema_stats", args);
                     var service = db.Service;
                     if (service == null)
                         return db.NotFoundMessage();
@@ -6413,6 +6434,7 @@ IdeOnly = true,
                 using (var conn = new SQLiteConnection(connStr))
                 {
                     conn.Open();
+                    CallerSqlGuard.Apply(conn);   // no ATTACH / VACUUM INTO / directory pragmas from the caller's SQL
                     using (var cmd = new SQLiteCommand(sql, conn))
                     {
                         using (var reader = cmd.ExecuteReader())

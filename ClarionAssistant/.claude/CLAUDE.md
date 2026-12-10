@@ -125,7 +125,7 @@ Never for a file the compiler or template engine finds: those resolve through th
 - `generate_clw` -Generate a complete .clw implementation file from a .inc file.
 
 ### CodeGraph - Solution-Wide Code Intelligence
-- `query_codegraph` - Run SQL queries against the indexed CodeGraph database. This gives you access to every symbol, relationship, and call chain across the ENTIRE Clarion solution.
+- `query_codegraph` - Run SQL queries against the indexed CodeGraph database. This gives you access to every symbol, relationship, and call chain across the ENTIRE Clarion solution. An explicit `db_path` is judged by the same path policy as `read_file`, and the SQL cannot ATTACH another database file.
 - `list_codegraph_databases` - Find available indexed databases, each with the indexer version and feature level that built it (also in `index_metadata`: `indexer_version`, `indexer_feature_level`, `indexer_features`). One marked STALE predates the current indexer's features (e.g. no CLASS MODULE/LINK files, no INCLUDEd global data): say so and offer a re-index before trusting "who calls" answers from it.
 - `index_codegraph` - Index a Clarion solution into a CodeGraph database (parses all .clw/.inc). Run on first opening a solution or after code changes. Its result has a `Status`: `ok`, `warning` (something did not resolve) or `partial` (most projects, .cwproj-listed files or CLASS MODULE/LINK files did not resolve). Its `Mode` line says what ran: an incremental request on a database built by an older indexer (below the current feature level, i.e. one `list_codegraph_databases` marks STALE) runs a FULL index by itself and says `full (upgraded from feature level N to M ...)`, so the default call is the right re-index; `incremental (up to date ...)` means nothing changed and the database kept its symbols, not that it is empty. On `partial`, tell the developer queries will miss code and show the WARNING lines; do not report it as a successful index. An explicit `sln_path` is judged by the same path policy as `read_file` (and the database beside it as `write_file`) before anything touches it: a solution outside the allowed roots, or on a UNC path, is refused with the usual `Error: index_codegraph refused by the Clarion Assistant path policy` - tell the developer, as for any refusal.
 
@@ -159,6 +159,8 @@ SchemaGraph is the INGESTED copy of a schema (a .dctx or a SQL database), querya
 - `get_relationships` -All relationships for a table — parents it references and children referencing it.
 - `validate_names` -Validate table/column names exist (supports Prefix:Column). Suggests corrections for misspellings.
 - `schema_stats` -SchemaGraph statistics: counts, driver breakdown, db size.
+
+A `db_path` you pass to any SchemaGraph tool is judged by the same path policy as `read_file` (as `write_file` for `ingest_sql_database`): a database outside the allowed roots, or on a UNC path, is refused - tell the developer. Without `db_path` the tools find their database as before. `query_schema` (like `query_codegraph` and `query_traces`) cannot ATTACH another database file.
 
 ### DocGraph - Third-Party Template Documentation
 - `query_docs` - Search third-party Clarion template documentation using full-text search. Returns method signatures, descriptions, parameters, and code examples ranked by relevance.
