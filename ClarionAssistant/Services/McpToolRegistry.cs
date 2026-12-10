@@ -5364,10 +5364,18 @@ IdeOnly = true,
                     string dctxPath = McpJsonRpc.GetString(args, "dctx_path");
                     if (string.IsNullOrEmpty(dctxPath))
                         return "Error: dctx_path is required";
+                    // The same path policy as index_codegraph: the dictionary is judged for READ before File.Exists or
+                    // any other I/O touches it (on a UNC path that is already an SMB connection), and the database
+                    // written beside it for WRITE.
+                    string dctxRefusal = McpPathGate.GatePath("ingest_schema", dctxPath, PathAccess.Read, _workspace, out dctxPath);
+                    if (dctxRefusal != null) return dctxRefusal;
+                    string dbPath = SchemaGraphService.GetDbPathForDictionary(dctxPath);
+                    string dbRefusal = McpPathGate.GatePath("ingest_schema", dbPath, PathAccess.Write, _workspace, out dbPath);
+                    if (dbRefusal != null) return dbRefusal;
+
                     if (!File.Exists(dctxPath))
                         return "Error: File not found: " + dctxPath;
 
-                    string dbPath = SchemaGraphService.GetDbPathForDictionary(dctxPath);
                     var service = new SchemaGraphService(dbPath);
                     service.EnsureDatabase();
                     return service.IngestDctx(dctxPath);
