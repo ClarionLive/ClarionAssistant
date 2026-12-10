@@ -96,6 +96,11 @@ For building from source. Windows PowerShell 5.1 reads a `.ps1` without a byte-o
 
 When Claude called a Clarion Assistant tool with the wrong argument name, such as `read_file` with `file_path` instead of `path`, the tool ran as if the argument were empty. `read_file` then answered with a path policy refusal that "cannot be overridden", so Claude gave up on the tool instead of correcting the name. A call that is missing an argument and carries one the tool does not know is now stopped before anything runs, and the answer names both: *Use 'path' instead of 'file_path'*. A call that only leaves an argument out, or only carries an extra one, runs as before.
 
+<!-- release-docs: covered=mcp -->
+### The database tools stay inside the allowed folders, by geircodes
+
+`query_codegraph`, the SchemaGraph tools (`query_schema`, `search_tables`, `get_table`, `search_columns`, `get_relationships`, `validate_names`, `schema_stats`) and `ingest_sql_database` opened whatever `db_path` they were given: a network (UNC) path or a database outside the solution was read, and `ingest_sql_database` could create a database anywhere. A `db_path` is now checked by the [#266](https://github.com/ClarionLive/ClarionAssistant/issues/266) path policy, the same as `read_file` (and `write_file` for `ingest_sql_database`). Without `db_path` the tools find their database as before. The SQL given to `query_codegraph`, `query_schema` and `query_traces` can no longer reach other files either: `ATTACH` read any SQLite file past that check, `VACUUM INTO` wrote a copy of the database anywhere, and `PRAGMA temp_store_directory` looked at any folder (a network path included) and changed it for the whole process. Reading pragmas such as `table_info` work as before.
+
 <!-- release-docs: covered=knowledge -->
 ### `query_knowledge` finds version numbers, file names and `PRE:Field` names, by geircodes ([PR #332](https://github.com/ClarionLive/ClarionAssistant/pull/332))
 

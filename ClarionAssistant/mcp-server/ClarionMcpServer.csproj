@@ -154,6 +154,7 @@
     <!-- The agnostic tool-backing services. Each verified to import only System.*. -->
     <Compile Include="..\Services\ClarionClassParser.cs"><Link>Services\ClarionClassParser.cs</Link></Compile>
     <Compile Include="..\Services\ClarionTraceService.cs"><Link>Services\ClarionTraceService.cs</Link></Compile>
+    <Compile Include="..\Services\CallerSqlGuard.cs"><Link>Services\CallerSqlGuard.cs</Link></Compile>
     <Compile Include="..\Services\DocGraphService.cs"><Link>Services\DocGraphService.cs</Link></Compile>
     <Compile Include="..\Services\DocGraphModels.cs"><Link>Services\DocGraphModels.cs</Link></Compile>
     <Compile Include="..\Services\MarkdownChunker.cs"><Link>Services\MarkdownChunker.cs</Link></Compile>
