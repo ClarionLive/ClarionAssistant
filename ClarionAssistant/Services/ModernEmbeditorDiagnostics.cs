@@ -148,6 +148,11 @@ namespace ClarionAssistant.Services
         };
         private static readonly Regex EndRx = new Regex(@"^END\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex IfRx = new Regex(@"^IF\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // THEN as a whole keyword, wherever it sits: the compiler needs no space before it, so
+        // "IF a = ''THEN b END" and "IF (a)THEN b END" are one-liners too. Same name rules as
+        // InlineKeyword, so Then:Count, Rec.Then and ?Then are never the keyword. Runs on the
+        // Sanitize()d line, so a THEN inside a string or comment is already blank.
+        private static readonly Regex ThenKw = new Regex(@"(?<![A-Za-z0-9_:.?])THEN(?![A-Za-z0-9_:])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         // A post-condition LOOP's closing line ('UNTIL expr' / 'WHILE expr'). The lookahead, not \b,
         // so a prefixed name such as While:Count is never read as the keyword.
         private static readonly Regex PostCondClose = new Regex(@"^(UNTIL|WHILE)(?![A-Za-z0-9_:])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -396,8 +401,9 @@ namespace ClarionAssistant.Services
                 if (IfRx.IsMatch(u))
                 {
                     lineOpensStructure = true;
-                    int thenIdx = u.IndexOf(" THEN", StringComparison.Ordinal);
-                    string afterThen = thenIdx >= 0 ? trimmed.Substring(thenIdx + 5).Trim() : "";
+                    Match thenMatch = ThenKw.Match(u);
+                    int thenEnd = thenMatch.Success ? thenMatch.Index + thenMatch.Length : -1;
+                    string afterThen = thenEnd >= 0 ? trimmed.Substring(thenEnd).Trim() : "";
                     bool oneLiner = afterThen.Length > 0 || TrailingDot.IsMatch(trimmed);
                     if (!oneLiner) open.Push(new[] { ln, FirstNonWs(code) + 1 });
                     else
@@ -408,7 +414,7 @@ namespace ClarionAssistant.Services
                         // ladder of such lines ends with '... THEN stmt END'), so what stays open is pushed
                         // SILENT: the next END or '.' closes it, and it is never reported itself.
                         var pending = new List<int> { 0 };
-                        int outer = WalkClosers(u, thenIdx >= 0 ? thenIdx + 5 : 2, pending);
+                        int outer = WalkClosers(u, thenEnd >= 0 ? thenEnd : 2, pending);
                         for (; outer > 0 && open.Count > 0; outer--) open.Pop();
                         foreach (int idx in pending) open.Push(new[] { ln, FirstNonWs(code) + idx + 1, Silent });
                     }
