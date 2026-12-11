@@ -127,6 +127,35 @@ foldsAre('block IF with a string in the condition is a fold', [
     'END',
 ], ['1-3']);
 
+// The compiler needs no space before THEN. Read as a block IF, the one-liner took the LOOP's END
+// and the LOOP's fold was lost.
+foldsAre("IF a = ''THEN / IF (b)THEN one-liners are not folds", [
+    'LOOP',
+    "  IF a = ''THEN CYCLE END",
+    '  IF (b)THEN CYCLE END',
+    'END',
+], ['1-4']);
+
+foldsAre("IF a = ''THEN at end of line is a block IF", [
+    'LOOP',
+    "  IF a = ''THEN",
+    '    CYCLE',
+    '  END',
+    'END',
+], ['1-5', '2-4']);
+
+foldsAre('Then:Count / Rec.Then / ?Then do not make an IF a one-liner', [
+    'IF Then:Count = 1',
+    '  x = 1',
+    'END',
+    'IF Rec.Then = 1',
+    '  x = 2',
+    'END',
+    'IF ?Then{PROP:Hide} = 1',
+    '  x = 3',
+    'END',
+], ['1-3', '4-6', '7-9']);
+
 // ---- real structures still work ----
 console.log('\nReal structures still fold:');
 foldsAre('GROUP closes on END', ['Rec GROUP', 'F1  LONG', 'END'], ['1-3']);
