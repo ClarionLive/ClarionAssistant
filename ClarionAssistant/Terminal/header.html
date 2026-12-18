@@ -49,9 +49,26 @@
     font-weight: 600;
     color: #89b4fa;
     letter-spacing: 0.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .title .icon { margin-right: 6px; }
+  /* Collapsed (GH #339): the solution's name takes the title row's free space. */
+  .title-solution {
+    display: none;
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0 8px 0 12px;
+    color: #a6adc8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.light .title-solution { color: #5c5f77; }
+  .title-solution.not-open { font-style: italic; }
   .title-actions {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -291,6 +308,14 @@
   body.strip-only .header { padding-bottom: 0; }
   body.strip-only .hdr-tabs { margin-bottom: 0; }
 
+  /* Collapsed (GH #339): only the title row is left, and the host sizes the view to it. */
+  body.collapsed .hdr-tabs, body.collapsed .hdr-pane { display: none; }
+  body.collapsed .header { padding-bottom: 0; }
+  body.collapsed .title-row { margin-bottom: 0; }
+  body.collapsed .title-solution { display: block; }
+  #btnCollapse svg { transition: transform 0.15s; }
+  body.collapsed #btnCollapse svg { transform: rotate(180deg); }
+
   /* Row icons sized to the 22 px controls beside them, so the fixed Solution pane stays compact. */
   .config-row .btn-icon, .codegraph-row .btn-icon { width: 26px; height: 22px; font-size: 14px; }
 
@@ -344,12 +369,14 @@
     <!-- Title row -->
     <div class="title-row">
       <span class="title"><span class="icon">&#9670;</span>Clarion Assistant</span>
+      <span class="title-solution" id="titleSolution"></span>
       <div class="title-actions">
         <button class="btn-icon btn-icon-accent" onclick="send('cheatSheet')" title="Cheat Sheet">&#128214;</button>
         <button class="btn-icon btn-icon-accent" onclick="send('docs')" title="Documentation">&#128195;</button>
         <button class="btn-icon" onclick="send('openGitHub')" title="GitHub Repository"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" style="vertical-align:middle"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></button>
         <button class="btn-icon" onclick="send('settings')" title="Settings">&#9881;</button>
         <button class="btn-icon" id="btnTheme" onclick="toggleTheme()" title="Toggle light/dark theme">&#9790;</button>
+        <button class="btn-icon" id="btnCollapse" onclick="toggleCollapsed()" title="Collapse this section" aria-expanded="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5 8 6l4.5 4.5"/></svg></button>
       </div>
     </div>
 
@@ -432,21 +459,41 @@
     if (sizeReporting) reportSize();
   }
 
+  // Collapse to the title row (GH #339). The host sizes the view, hides its SchemaSourcesView and saves the
+  // state. The size goes out BEFORE the collapse: the host compares this viewport with the view's height, so
+  // the two must still belong together when it does.
+  var collapsed = false;
+  function setCollapsed(on) {
+    collapsed = on;
+    document.body.classList.toggle('collapsed', on);
+    var btn = document.getElementById('btnCollapse');
+    btn.title = on ? 'Expand this section' : 'Collapse this section';
+    btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+    if (sizeReporting) reportSize();
+  }
+  function toggleCollapsed() {
+    setCollapsed(!collapsed);
+    send('headerCollapsed', collapsed ? 'true' : 'false');
+  }
+
   // Report the page's real height to the host (GH #234). Fixed CSS heights clipped the header whenever the
   // page rendered larger than the host computed (Windows scaling the WebView beyond the IDE's DPI). Sends
-  // "strip,full,viewport" in CSS px: the title row + tab strip, the whole page with the Solution pane
-  // (remembered while another tab hides it) and window.innerHeight, from which the host learns how many of
-  // its pixels one CSS px really takes. The header's bottom padding + the CodeGraph row's margin are the
+  // "strip,full,viewport,title" in CSS px: the title row + tab strip, the whole page with the Solution pane
+  // (both remembered while hidden; 0 until first seen), window.innerHeight, from which the host learns how many
+  // of its pixels one CSS px really takes, and the title row alone (the collapsed height, GH #339). The header's bottom padding + the CodeGraph row's margin are the
   // 8 px above the host's terminal tab strip (d4e941e3).
-  var lastFull = 0, lastSent = '', sizeReporting = false;
+  var lastFull = 0, lastStrip = 0, lastSent = '', sizeReporting = false;
   function reportSize() {
     var header = document.querySelector('.header');
     var tabs = document.getElementById('hdrTabs');
     if (!header || !tabs) return;
-    var strip = Math.ceil(tabs.getBoundingClientRect().bottom);
-    if (!document.getElementById('paneSolution').hidden)
-      lastFull = Math.ceil(header.getBoundingClientRect().height);
-    var data = strip + ',' + (lastFull || 0) + ',' + window.innerHeight;
+    if (!collapsed) {
+      lastStrip = Math.ceil(tabs.getBoundingClientRect().bottom);
+      if (!document.getElementById('paneSolution').hidden)
+        lastFull = Math.ceil(header.getBoundingClientRect().height);
+    }
+    var title = Math.ceil(document.querySelector('.title-row').getBoundingClientRect().bottom);
+    var data = lastStrip + ',' + lastFull + ',' + window.innerHeight + ',' + title;
     if (data === lastSent) return;
     lastSent = data;
     send('headerSize', data);
@@ -516,6 +563,10 @@
           : '\nNot open in the Clarion IDE: Clarion Assistant is still using this, its last solution');
       }
       sv.classList.toggle('not-open', !!msg.path && !open);
+      var ts = document.getElementById('titleSolution');
+      ts.textContent = msg.path ? msg.label : '(no solution open)';
+      ts.title = sv.title;
+      ts.classList.toggle('not-open', !!msg.path && !open);
     }
 
     if (msg.type === 'setStatus') {
@@ -553,6 +604,10 @@
     if (msg.type === 'setIndexButtons') {
       document.getElementById('btnFullIndex').disabled = !msg.enabled;
       document.getElementById('btnUpdate').disabled = !msg.enabled;
+    }
+
+    if (msg.type === 'setCollapsed') {
+      setCollapsed(msg.collapsed === true);   // the saved state; never posted back
     }
 
     if (msg.type === 'setTheme') {

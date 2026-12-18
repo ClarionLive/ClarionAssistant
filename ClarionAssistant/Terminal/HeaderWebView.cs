@@ -39,10 +39,14 @@ namespace ClarionAssistant.Terminal
         // settings the WebView renders larger than zoom * DeviceDpi / 96 says, and the fixed heights clipped it.
         public const int CssStripHeight = 72;
         public const int CssFullHeight = 197;
+        /// <summary>The title row alone: the header's height while collapsed (GH #339).</summary>
+        public const int CssTitleHeight = 43;
 
         private string _activeTab = "solution";
         private int _measuredStripCss;   // 0 until the page reports
         private int _measuredFullCss;
+        private int _measuredTitleCss;
+        private bool _collapsed;
         private double _scaleCorrection = 1.0;
 
         /// <summary>
@@ -67,13 +71,30 @@ namespace ClarionAssistant.Terminal
         /// <summary>The active header tab: "solution", "schema" or "repo".</summary>
         public string ActiveTab { get { return _activeTab; } }
 
-        /// <summary>Raised when the header's pixel height changed (a tab switch or a zoom).</summary>
+        /// <summary>
+        /// Collapsed to the title row (GH #339). The host restores the saved state here, before the page loads, and
+        /// calls <see cref="SendCollapsed"/> once it has; after that the page's chevron changes it.
+        /// </summary>
+        public bool Collapsed
+        {
+            get { return _collapsed; }
+            set { _collapsed = value; ApplyHeight(); }
+        }
+
+        /// <summary>Tell the page which state <see cref="Collapsed"/> is in. It does not post it back.</summary>
+        public void SendCollapsed()
+        {
+            SendMessage("{\"type\":\"setCollapsed\",\"collapsed\":" + (_collapsed ? "true" : "false") + "}");
+        }
+
+        /// <summary>Raised when the header's pixel height changed (a tab switch, a collapse or a zoom).</summary>
         public event EventHandler LayoutChanged;
 
         /// <summary>Pixel height of the pane under the tab strip, at the header's zoom and DPI.</summary>
         public int PanePixelHeight { get { return ToPixels(FullCss - StripCss); } }
 
         private int StripCss { get { return _measuredStripCss > 0 ? _measuredStripCss : CssStripHeight; } }
+        private int TitleCss { get { return _measuredTitleCss > 0 ? _measuredTitleCss : CssTitleHeight; } }
         private int FullCss { get { return _measuredFullCss > _measuredStripCss ? _measuredFullCss : CssFullHeight; } }
 
         public HeaderWebView()
@@ -140,27 +161,31 @@ namespace ClarionAssistant.Terminal
             return (int)Math.Ceiling(cssPixels * zoom * DeviceDpi / 96.0 * _scaleCorrection);
         }
 
-        // The page's "strip,full,viewport" (CSS px, header.html reportSize). The viewport against this control's
+        // The page's "strip,full,viewport,title" (CSS px, header.html reportSize; strip and full are 0 until the page
+        // has shown them, so a header that starts collapsed keeps the defaults). The viewport against this control's
         // own pixel height is the real CSS-to-pixel scale; a deviation of more than 2 % from zoom * DPI becomes
-        // the correction (the threshold keeps whole-pixel rounding from feeding back into a resize loop).
+        // the correction (the threshold keeps whole-pixel rounding from feeding back into a resize loop; one pixel
+        // of the collapsed title row is already more than 2 %, so it is 5 % there).
         private void OnHeaderSize(string data)
         {
             string[] parts = (data ?? "").Split(',');
-            int strip, full, viewport;
-            if (parts.Length != 3
+            int strip, full, viewport, title;
+            if (parts.Length != 4
                 || !int.TryParse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out strip)
                 || !int.TryParse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out full)
-                || !int.TryParse(parts[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out viewport))
+                || !int.TryParse(parts[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out viewport)
+                || !int.TryParse(parts[3], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out title))
                 return;
             if (strip > 0 && strip < 1000) _measuredStripCss = strip;
             if (full > strip && full < 2000) _measuredFullCss = full;
+            if (title > 0 && title < 1000) _measuredTitleCss = title;
 
             int hostPx = _webView != null ? _webView.ClientSize.Height : 0;
             double zoom = _webView != null ? _webView.ZoomFactor : 1.0;
             if (viewport >= 20 && hostPx >= 20 && zoom > 0)
             {
                 double correction = hostPx / (viewport * zoom * DeviceDpi / 96.0);
-                if (correction >= 0.5 && correction <= 4.0 && Math.Abs(correction - _scaleCorrection) > 0.02 * _scaleCorrection)
+                if (correction >= 0.5 && correction <= 4.0 && Math.Abs(correction - _scaleCorrection) > (_collapsed ? 0.05 : 0.02) * _scaleCorrection)
                     _scaleCorrection = correction;
             }
             ApplyHeight();
@@ -177,7 +202,8 @@ namespace ClarionAssistant.Terminal
         {
             if (IsDisposed) return;
             // Measured heights once the page reported them (GH #234), the CssFullHeight / CssStripHeight defaults before.
-            Height = ToPixels(_activeTab == "solution" ? FullCss : StripCss);
+            if (_collapsed) Height = ToPixels(TitleCss);
+            else Height = ToPixels(_activeTab == "solution" ? FullCss : StripCss);
             LayoutChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -196,6 +222,7 @@ namespace ClarionAssistant.Terminal
                     _activeTab = data;
                     ApplyHeight();
                 }
+                if (action == "headerCollapsed") Collapsed = data == "true";
                 if (!string.IsNullOrEmpty(action))
                     ActionReceived?.Invoke(this, new HeaderActionEventArgs(action, data));
             }

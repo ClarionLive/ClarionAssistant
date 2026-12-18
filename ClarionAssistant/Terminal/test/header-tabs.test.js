@@ -11,6 +11,7 @@
 //   * the copy button and the RED link post INTENTS ONLY — no path ever leaves the page; the host uses its
 //     own _currentSlnPath / RedFilePath (HeaderTabs.SourceScan.ps1 checks that side)
 //   * RED is a link only when the host says it is openable AND it is not a warning; a warning never posts
+//   * the collapse chevron (GH #339): what it hides, what it posts, and the size report around it
 //   * no ◎ / toggleDiagBar, no #tabBar / setTabs left behind
 //
 // Needs jsdom (dev-only, Terminal\test\node_modules; Run-Tests.ps1 installs it). Exit 2 = could not run.
@@ -193,17 +194,81 @@ check('no #tabBar element', $('tabBar') === null && !/id="tabBar"/.test(html));
 check('no dead tab-bar JS (renderTabBar / setTabs / setActiveTab)',
       !/renderTabBar|highlightActiveTab|'setTabs'|'setActiveTab'/.test(html));
 
+// ---------- collapse (GH #339) ----------
+section('collapse to the title row');
+const colBtn = $('btnCollapse');
+const isCollapsed = () => doc.body.classList.contains('collapsed');
+const shown = el => window.getComputedStyle(el).display !== 'none';
+check('the chevron is the last button of the title row', doc.querySelector('.title-actions').lastElementChild === colBtn);
+check('expanded at load: tabs and pane shown, no solution name in the title row',
+      !isCollapsed() && shown($('hdrTabs')) && shown($('paneSolution')) && !shown($('titleSolution')));
+fromHost({ type: 'setSolution', label: 'school', path: SLN, open: true });
+posted.length = 0;
+colBtn.click();
+check('click posts headerCollapsed "true" and nothing else',
+      posted.length === 1 && posted[0].action === 'headerCollapsed' && posted[0].data === 'true', JSON.stringify(posted));
+check('collapsed: tabs and pane hidden, the solution name shown',
+      !shown($('hdrTabs')) && !shown($('paneSolution')) && shown($('titleSolution')) && $('titleSolution').textContent === 'school');
+check('collapsed: the chevron offers Expand', colBtn.title === 'Expand this section' && colBtn.getAttribute('aria-expanded') === 'false');
+fromHost({ type: 'setSolution', label: '<b>x</b>', path: 'C:\\x.sln', open: false });
+check('the title row follows a solution change, as text, marked when not open in the IDE',
+      $('titleSolution').textContent === '<b>x</b>' && !$('titleSolution').querySelector('b') && $('titleSolution').classList.contains('not-open'));
+fromHost({ type: 'setSolution', label: '', path: '', open: false });
+check('no solution: the title row says so', $('titleSolution').textContent === '(no solution open)' && !$('titleSolution').classList.contains('not-open'));
+posted.length = 0;
+colBtn.click();
+check('second click posts "false" and shows everything again', posted.length === 1 && posted[0].data === 'false' &&
+      !isCollapsed() && shown($('hdrTabs')) && shown($('paneSolution')) && colBtn.title === 'Collapse this section', JSON.stringify(posted));
+tabBtn('repo').click();
+colBtn.click(); colBtn.click();
+check('the active tab survives a collapse', JSON.stringify(activeTabs()) === '["repo"]' && $('paneSolution').hidden === true);
+tabBtn('solution').click();
+posted.length = 0;
+fromHost({ type: 'setCollapsed', collapsed: true });
+check('the saved state from the host collapses and posts nothing back', isCollapsed() && posted.length === 0, JSON.stringify(posted));
+fromHost({ type: 'setCollapsed', collapsed: false });
+check('...and expands', !isCollapsed() && posted.length === 0);
+
+// The size report, with ResizeObserver present (jsdom has none) and a stub layout: title 43, strip 72, full 197.
+function sizedPage() {
+    const out = []; let listener = null;
+    const d = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+        w.chrome = { webview: { postMessage: s => out.push(JSON.parse(s)), addEventListener: (t, fn) => { listener = fn; } } };
+        w.ResizeObserver = function () { this.observe = function () {}; };
+        w.innerHeight = 197;
+        w.Element.prototype.getBoundingClientRect = function () {
+            const c = w.document.body.classList.contains('collapsed');
+            if (this.id === 'hdrTabs') return { bottom: c ? 0 : 72, height: c ? 0 : 29 };
+            if (this.classList.contains('title-row')) return { bottom: 43, height: 43 };
+            return { bottom: c ? 43 : 197, height: c ? 43 : 197 };
+        };
+    } });
+    return { w: d.window, out, host: m => listener({ data: JSON.stringify(m) }) };
+}
+let sp = sizedPage();
+sp.w.reportSize();
+check('headerSize is strip,full,viewport,title', sp.out[0].action === 'headerSize' && sp.out[0].data === '72,197,197,43', JSON.stringify(sp.out));
+sp.out.length = 0;
+sp.w.innerHeight = 190;
+sp.w.document.getElementById('btnCollapse').click();
+check('collapsing reports the size BEFORE headerCollapsed, keeping the strip and full heights',
+      JSON.stringify(sp.out.map(p => p.action + '=' + p.data)) === '["headerSize=72,197,190,43","headerCollapsed=true"]', JSON.stringify(sp.out));
+sp = sizedPage();
+sp.host({ type: 'setCollapsed', collapsed: true });
+check('a page that starts collapsed reports 0 for the heights it has not seen', sp.out.length === 1 && sp.out[0].data === '0,0,197,43', JSON.stringify(sp.out));
+
 // ---------- nothing the page posts carries a path ----------
 section('no path ever leaves the page');
 // Replay every user-reachable post from the new controls, then inspect everything the page sent.
 posted.length = 0;
 ['schema', 'repo', 'solution'].forEach(t => tabBtn(t).click());
+colBtn.click(); colBtn.click();
 copyBtn.click();
 fromHost({ type: 'setRedFile', text: RED, css: '', openable: true });
 red.click();
 const leaky = posted.filter(p => typeof p.data === 'string' && /[\\/:]/.test(p.data));
-check('posts were captured', posted.length === 5, String(posted.length));
-check('no post from tabs / copy / RED has path-like data', leaky.length === 0, JSON.stringify(leaky));
+check('posts were captured', posted.length === 7, String(posted.length));
+check('no post from tabs / collapse / copy / RED has path-like data', leaky.length === 0, JSON.stringify(leaky));
 
 console.log('\n' + (fail === 0 ? 'ALL PASS (' + pass + ')' : fail + ' FAILED, ' + pass + ' passed'));
 process.exit(fail === 0 ? 0 : 1);

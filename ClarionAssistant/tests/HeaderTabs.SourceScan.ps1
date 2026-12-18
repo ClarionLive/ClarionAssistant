@@ -35,6 +35,9 @@
 #     schema-sources.html its "contentSize"; the views handle them without forwarding them to the host's
 #     action handler; the header's ToPixels applies the learned _scaleCorrection, which the host passes to
 #     the panel; the panel grows to its content (ApplyPaneHeight, capped at MAX_PANE_HEIGHT).
+# H12 GH #339 (collapse): while collapsed the header is the title row's height; the saved state is restored
+#     before the page loads and sent once it has; the page's headerCollapsed updates the header, then the host
+#     hides or restores the panel and saves the setting; the panel is never shown while collapsed.
 #
 # PROVES IT CAN FAIL: after the real scan passes, the same scan runs on temp copies with one planted
 # mutation each (listed at the bottom); every one must go red.
@@ -259,6 +262,19 @@ function Invoke-Scan($p) {
     $app = Get-Body $sv 'private void ApplyPaneHeight('
     if (-not $app -or -not $app.Contains('Math.Max(_paneHeight, Math.Min(_contentPixelHeight, max))') -or -not $app.Contains('MAX_PANE_HEIGHT')) { $fails.Add('H11 the panel does not grow to its content up to the cap') }
 
+    # H12
+    if (-not $apply -or -not $apply.Contains('if (_collapsed) Height = ToPixels(TitleCss);')) { $fails.Add('H12 ApplyHeight does not size the collapsed header to the title row') }
+    if ($hdr -notmatch 'private int TitleCss \{[^}]*: CssTitleHeight; \}') { $fails.Add('H12 TitleCss does not fall back to the constant') }
+    if (-not $hdr.Contains('if (action == "headerCollapsed") Collapsed = data == "true";')) { $fails.Add('H12 HeaderWebView does not follow the page''s headerCollapsed') }
+    if (-not $chat.Contains('_header.Collapsed = string.Equals(_settings.Get(HeaderCollapsedKey), "true"')) { $fails.Add('H12 the saved collapsed state is not restored') }
+    $ready = Get-Body $chat 'private void OnHeaderReady('
+    if (-not $ready -or -not $ready.Contains('_header.SendCollapsed();')) { $fails.Add('H12 the page is not told the saved collapsed state') }
+    if (-not $chat.Contains('case "headerCollapsed": OnHeaderCollapsed(); break;')) { $fails.Add('H12 headerCollapsed is not handled') }
+    $ohc = Get-Body $chat 'private void OnHeaderCollapsed('
+    if (-not $ohc -or -not $ohc.Contains('OnHeaderTab(_header.ActiveTab);') -or -not $ohc.Contains('_settings.Set(HeaderCollapsedKey, _header.Collapsed ? "true" : "false");')) { $fails.Add('H12 OnHeaderCollapsed does not update the panel and save the state') }
+    $oht = Get-Body $chat 'private void OnHeaderTab('
+    if (-not $oht -or -not $oht.Contains('_schemaView.Visible = show && !_header.Collapsed;')) { $fails.Add('H12 the panel can show while the header is collapsed') }
+
     return , $fails
 }
 
@@ -269,7 +285,7 @@ if ($real.Count -gt 0) {
     $real | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
     exit 1
 }
-Write-Host "  PASS  H1-H11 on the real sources (measured height, one panel, solution-change refresh, ready once, disposal-guarded posts, hidden LSP bar, copy + RED intents, no cross-solution writes, shared defer helper, one zoom, DPI, one light background, fit-to-content panes)"
+Write-Host "  PASS  H1-H12 on the real sources (measured height, one panel, solution-change refresh, ready once, disposal-guarded posts, hidden LSP bar, copy + RED intents, no cross-solution writes, shared defer helper, one zoom, DPI, one light background, fit-to-content panes, collapse)"
 
 # ---- prove the scan can fail ----
 $tmp = Join-Path $env:TEMP ("ca-headerscan-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -327,6 +343,12 @@ try {
     Test-Mutation 'modal height unscaled' 'Schema' 'Height = ModalPixelHeight;' 'Height = MODAL_HEIGHT;'
     Test-Mutation 'header ignores a DPI change' 'Header' "            base.OnDpiChangedAfterParent(e);`r`n            ApplyHeight();" "            base.OnDpiChangedAfterParent(e);"
     Test-Mutation 'light seam back' 'SsHtml' 'body.light { background: #eff1f5;' 'body.light { background: #dce0e8;'
+    Test-Mutation 'collapsed header keeps its full height' 'Header' 'if (_collapsed) Height = ToPixels(TitleCss);' 'if (_collapsed) Height = ToPixels(FullCss);'
+    Test-Mutation 'header ignores the chevron' 'Header' 'if (action == "headerCollapsed") Collapsed = data == "true";' ''
+    Test-Mutation 'collapsed state not restored' 'Chat' '_header.Collapsed = string.Equals(_settings.Get(HeaderCollapsedKey), "true", StringComparison.OrdinalIgnoreCase);' ''
+    Test-Mutation 'page not told the saved state' 'Chat' '            _header.SendCollapsed();' ''
+    Test-Mutation 'collapsed state not saved' 'Chat' '_settings.Set(HeaderCollapsedKey, _header.Collapsed ? "true" : "false");' ''
+    Test-Mutation 'panel shown while collapsed' 'Chat' '_schemaView.Visible = show && !_header.Collapsed;' '_schemaView.Visible = show;'
     Test-Mutation 'RED clickable in the warning state' 'Chat' 'return _redFileCss != "warning" && _redFileService != null' 'return _redFileService != null'
 }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }

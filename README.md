@@ -59,6 +59,11 @@ Ask it to write Clarion code, explain procedures, refactor classes, build COM co
 
 <!-- Entries for the next release go here, in the same shape as the release blocks below. -->
 
+<!-- release-docs: covered=header -->
+### The top section of the Clarion Assistant pane can be collapsed ([#339](https://github.com/ClarionLive/ClarionAssistant/issues/339))
+
+A chevron at the right end of the title bar folds away everything between the title bar and the chat tabs: the Solution, Schema Sources and Source Control tabs and what they show. The chat gets the space, and the title bar shows the name of the solution instead. Click the chevron again to bring the section back on the tab you left it on. Clarion Assistant remembers the choice the next time Clarion starts. While it is collapsed the CODEGRAPH line is hidden too, so expand it to see whether an index run is going on.
+
 <!-- release-docs: covered=remote-control -->
 ### Remote Control for every Claude tab
 

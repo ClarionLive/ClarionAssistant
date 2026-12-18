@@ -117,6 +117,7 @@ namespace ClarionAssistant
 
             // === Header (WebView2) ===
             _header = new HeaderWebView();
+            _header.Collapsed = string.Equals(_settings.Get(HeaderCollapsedKey), "true", StringComparison.OrdinalIgnoreCase);
             _header.ActionReceived += OnHeaderAction;
             _header.HeaderReady += OnHeaderReady;
             // Fixed height (82938fc7): no splitter, and a saved "Header.Height" from older builds is ignored.
@@ -191,6 +192,7 @@ namespace ClarionAssistant
             RefreshHomeSessions();
             StartMcpServer();
             _header.SetTheme(_isDarkTheme);
+            _header.SendCollapsed();
             _header.SetRedFile(_redFileDisplay, _redFileCss, RedFileOpenable); // re-push in case LoadRedFile ran before header was ready
             // Solutions now auto-detected from IDE, no longer shown on home page
         }
@@ -489,6 +491,7 @@ namespace ClarionAssistant
                 case "updateIndex": RunIndex(true); break;
                 case "themeChanged": OnThemeChanged(e.Data); break;
                 case "headerTab": OnHeaderTab(e.Data); break;
+                case "headerCollapsed": OnHeaderCollapsed(); break;
                 case "copySolutionPath": OnCopySolutionPath(); break;
                 case "openRedFile": OnOpenRedFile(); break;
                 case "cheatSheet": OnCheatSheet(); break;
@@ -1938,7 +1941,19 @@ namespace ClarionAssistant
             if (show) EnsureSchemaView();
             if (!SchemaViewAlive) return;
             if (show) _schemaView.SetMode(tab);
-            _schemaView.Visible = show;
+            _schemaView.Visible = show && !_header.Collapsed;
+        }
+
+        private const string HeaderCollapsedKey = "Header.Collapsed";
+
+        /// <summary>
+        /// The title row's chevron (GH #339). The header has already resized itself; hide or restore the panel under
+        /// it (its tab stays active) and save the state for the next session.
+        /// </summary>
+        private void OnHeaderCollapsed()
+        {
+            OnHeaderTab(_header.ActiveTab);
+            _settings.Set(HeaderCollapsedKey, _header.Collapsed ? "true" : "false");
         }
 
         /// <summary>
