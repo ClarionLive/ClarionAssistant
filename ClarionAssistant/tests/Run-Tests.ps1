@@ -512,7 +512,7 @@ if (-not $NodeOnly -and -not $InstallerOnly) {
             # DerivedFrom/BaseType/ExternalName/Binary/Password/ReadOnly and table Path; get_table shows them; a pre-#267
             # database answers read-only and gains the columns on EnsureDatabase; the SQLite merge path still ingests.
             @{ Name = "SchemaGraphService.Ingest.Test"
-               Sources = @("tests\SchemaGraphService.Ingest.Test.cs", "Services\SchemaGraphService.cs", "Services\NpgsqlLoader.cs",
+               Sources = @("tests\SchemaGraphService.Ingest.Test.cs", "Services\SchemaGraphService.cs", "Services\CallerSqlGuard.cs", "Services\NpgsqlLoader.cs",
                            "Services\LspClient.cs", "Services\LspTextDiff.cs", "Services\JsonTextStream.cs", "Services\LspTrace.cs", "Services\EncodingHelper.cs")
                Refs = @("System.dll", "System.Core.dll", "System.Data.dll", "System.Xml.dll", "System.Security.dll", "System.Web.Extensions.dll")
                RepoRefs = @("lib\sqlite-fts5\System.Data.SQLite.dll")

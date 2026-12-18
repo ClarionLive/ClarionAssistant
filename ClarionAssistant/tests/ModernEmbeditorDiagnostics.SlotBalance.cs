@@ -337,6 +337,54 @@ static class SlotBalance
             Ok("a lone IF .. THEN stmt is never reported", ms.Count == 0, Show(ms));
         }
         {
+            // The compiler needs no space before THEN. Read as a block IF, the line's own END went
+            // unseen, the IF took the ACCEPT's END and the ACCEPT was reported not terminated.
+            var ms = Diag(
+                "ACCEPT",
+                "  IF a = ''THEN CYCLE END",
+                "  IF (b)THEN CYCLE END",
+                "END");
+            Ok("IF a = ''THEN / IF (b)THEN .. END are one-liners", ms.Count == 0, Show(ms));
+        }
+        {
+            // The rest of the line is read from right after THEN: one character later and this
+            // '.' would be skipped, leaving the IF open to take the ACCEPT's END.
+            var ms = Diag(
+                "ACCEPT",
+                "  IF a = ''THEN.",
+                "END");
+            Ok("IF a = ''THEN. closes its own IF", ms.Count == 0, Show(ms));
+        }
+        {
+            // THEN at the very end of the line: a block IF, nothing after THEN to read.
+            var ms = Diag(
+                "ACCEPT",
+                "  IF a = ''THEN",
+                "    CYCLE",
+                "  END",
+                "END");
+            Ok("IF a = ''THEN at end of line is a block IF closed by its END", ms.Count == 0, Show(ms));
+        }
+        {
+            var ms = Diag(
+                "IF a = ''THEN",
+                "  CYCLE");
+            Ok("IF a = ''THEN at end of line without its own END is reported",
+                ms.Count == 1 && ((string)ms[0]["message"]).StartsWith("IF is not terminated"), Show(ms));
+        }
+        {
+            // A name that contains Then is not the keyword: these stay block IFs that need an END.
+            var ms = Diag(
+                "IF Then:Count = 1",
+                "  x = 1",
+                "IF Rec.Then = 1",
+                "  x = 2",
+                "IF ?Then{PROP:Hide} = 1",
+                "  x = 3");
+            Ok("Then:Count / Rec.Then / ?Then do not make an IF a one-liner",
+                ms.Count == 3 && ms.All(m => ((string)m["message"]).StartsWith("IF is not terminated")), Show(ms));
+        }
+        {
             var ms = Diag(
                 "LOOP",
                 "  CASE a",

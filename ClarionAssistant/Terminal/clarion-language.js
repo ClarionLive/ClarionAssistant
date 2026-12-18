@@ -157,6 +157,10 @@ var STRUCT = /\b(GROUP|QUEUE|RECORD|FILE|VIEW|REPORT|WINDOW|APPLICATION|CLASS|IN
     // MENUBAR/MENU/SHEET/TAB/OPTION share the identical ambiguity (nested inside WINDOW/REPORT
     // bodies, legitimately bare) and are split out alongside TOOLBAR for the same reason.
 var TOOLBAR_OPEN = /^\s*(?:TOOLBAR|MENUBAR|MENU|SHEET|TAB|OPTION)\b(?=\s*(?:[(,!]|$))/i;
+// THEN as a whole keyword, for one-line IF detection: the compiler needs no space before it
+// ("IF a = ''THEN", "IF (a)THEN"). Names such as Then:Count, Rec.Then and ?Then are not the
+// keyword. Runs on the upper-cased line with strings and comments already blanked.
+var THEN_KW = /(?<![A-Z0-9_:.?])THEN(?![A-Z0-9_:])/;
 
 // Monaco's FoldingRangeKind.Region marks a range as a USER-defined region, which is what makes
 // "Fold All Regions" / "Unfold All Regions" (Ctrl+K Ctrl+8 / Ctrl+K Ctrl+9) act on !REGION blocks
@@ -280,8 +284,8 @@ function clarionFoldingRanges(model) {
                     // Index into `safe`, NOT `code` — blanking a literal changes the line's length,
                     // so an offset taken from `u` only lines up with `safe`. Using `code` here would
                     // slice at the wrong column on any IF whose condition contains a string.
-                    var thenIdx = u.indexOf(' THEN');
-                    var afterThen = thenIdx >= 0 ? safe.substring(thenIdx + 5).trim() : '';
+                    var thenM = THEN_KW.exec(u);
+                    var afterThen = thenM ? safe.substring(thenM.index + thenM[0].length).trim() : '';
                     var oneLiner = afterThen.length > 0 || /\.\s*$/.test(safe);
                     if (!oneLiner) stack.push(i);
                     continue;

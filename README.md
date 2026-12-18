@@ -101,6 +101,31 @@ For building from source. Windows PowerShell 5.1 reads a `.ps1` without a byte-o
 
 When Claude called a Clarion Assistant tool with the wrong argument name, such as `read_file` with `file_path` instead of `path`, the tool ran as if the argument were empty. `read_file` then answered with a path policy refusal that "cannot be overridden", so Claude gave up on the tool instead of correcting the name. A call that is missing an argument and carries one the tool does not know is now stopped before anything runs, and the answer names both: *Use 'path' instead of 'file_path'*. A call that only leaves an argument out, or only carries an extra one, runs as before.
 
+<!-- release-docs: covered=mcp -->
+### The database tools stay inside the allowed folders, by geircodes ([PR #337](https://github.com/ClarionLive/ClarionAssistant/pull/337))
+
+`query_codegraph`, the SchemaGraph tools (`query_schema`, `search_tables`, `get_table`, `search_columns`, `get_relationships`, `validate_names`, `schema_stats`) and `ingest_sql_database` opened whatever `db_path` they were given: a network (UNC) path or a database outside the solution was read, and `ingest_sql_database` could create a database anywhere. A `db_path` is now checked by the [#266](https://github.com/ClarionLive/ClarionAssistant/issues/266) path policy, the same as `read_file` (and `write_file` for `ingest_sql_database`). Without `db_path` the tools find their database as before. The SQL given to `query_codegraph`, `query_schema` and `query_traces` can no longer reach other files either: `ATTACH` read any SQLite file past that check, `VACUUM INTO` wrote a copy of the database anywhere, and `PRAGMA temp_store_directory` looked at any folder (a network path included) and changed it for the whole process. Reading pragmas such as `table_info` work as before.
+
+<!-- release-docs: covered=mcp -->
+### `ingest_schema` stays inside the allowed folders, by geircodes ([PR #336](https://github.com/ClarionLive/ClarionAssistant/pull/336))
+
+`ingest_schema` read a dictionary from anywhere, a network (UNC) path included, and wrote its `.schemagraph.db` beside it, even in a folder the other tools may only read. Both files are now checked by the [#266](https://github.com/ClarionLive/ClarionAssistant/issues/266) path policy. A network path, a dictionary outside the allowed folders, or one in a read-only folder (the Clarion install, a `.red` or project folder outside the solution) is refused. **If you keep shared dictionaries in a folder beside the solution**, add that folder to `Mcp.AllowedRoots`, or export the `.dctx` into a folder of the solution and ingest that copy. The Schema Sources tab is not affected.
+
+<!-- release-docs: covered=mcp -->
+### An exported `.txa` is no longer locked until Clarion exits, by geircodes ([PR #334](https://github.com/ClarionLive/ClarionAssistant/pull/334))
+
+After `export_txa`, Clarion kept the new `.txa` open with no sharing, so nothing could read, replace or delete it until Clarion was closed. The tool now exports through the same IDE routine as the Application browser's export button, which releases the file. If the app is busy, or another export is still running, the tool says so instead of starting a second one.
+
+<!-- release-docs: covered=embeditor,hover -->
+### Hovering an EQUATE shows its value, by geircodes ([PR #333](https://github.com/ClarionLive/ClarionAssistant/pull/333))
+
+The hover card of a global equate from an included file read `Max_Retries EQUATE`, without the value. It now shows the language server's card, which has the value and the comment. If the language server has no answer in time, the card from the CodeGraph index shows the declaration line itself, `Max_Retries EQUATE(-42) !the answer`.
+
+<!-- release-docs: covered=embeditor -->
+### `THEN` right after a quote or bracket is recognised, by geircodes ([PR #338](https://github.com/ClarionLive/ClarionAssistant/pull/338))
+
+`IF Rec.Status = ''THEN CYCLE END` and `IF (a)THEN ...` compile, but the structure check in the CA Editor and CA Embeditor did not see a `THEN` without a space before it. It read the line as a block IF and reported some other structure, often an `ACCEPT` far above, as not terminated; folding shifted the same way. Both now find it. A block IF on a name such as `Then:Count` is no longer taken for a one-line IF either, so its missing `END` is reported.
+
 <!-- release-docs: covered=knowledge -->
 ### `query_knowledge` finds version numbers, file names and `PRE:Field` names, by geircodes ([PR #332](https://github.com/ClarionLive/ClarionAssistant/pull/332))
 
@@ -108,7 +133,7 @@ Searching the saved knowledge for ordinary text such as `6.4.0`, `Main.clw`, `PR
 
 ### Thanks
 
-- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame; [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328) and [PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329): the scripts working under Windows PowerShell 5.1, with a guard that keeps them that way; [PR #331](https://github.com/ClarionLive/ClarionAssistant/pull/331): misnamed tool arguments named instead of ignored; [PR #332](https://github.com/ClarionLive/ClarionAssistant/pull/332): knowledge searches that no longer fail on ordinary text.
+- **[@geircodes](https://github.com/geircodes)** &mdash; [PR #316](https://github.com/ClarionLive/ClarionAssistant/pull/316): Map, Module, Join and Itemize labels kept out of the slot balance check; [PR #317](https://github.com/ClarionLive/ClarionAssistant/pull/317): Ctrl+D on an existing APPLICATION frame; [PR #328](https://github.com/ClarionLive/ClarionAssistant/pull/328) and [PR #329](https://github.com/ClarionLive/ClarionAssistant/pull/329): the scripts working under Windows PowerShell 5.1, with a guard that keeps them that way; [PR #331](https://github.com/ClarionLive/ClarionAssistant/pull/331): misnamed tool arguments named instead of ignored; [PR #332](https://github.com/ClarionLive/ClarionAssistant/pull/332): knowledge searches that no longer fail on ordinary text; [PR #333](https://github.com/ClarionLive/ClarionAssistant/pull/333): equate values in hover cards; [PR #334](https://github.com/ClarionLive/ClarionAssistant/pull/334): the `.txa` lock after an export; [PR #335](https://github.com/ClarionLive/ClarionAssistant/pull/335): Claude reads a tool's arguments before calling it instead of guessing them; [PR #336](https://github.com/ClarionLive/ClarionAssistant/pull/336) and [PR #337](https://github.com/ClarionLive/ClarionAssistant/pull/337): the schema and database tools kept inside the allowed folders; [PR #338](https://github.com/ClarionLive/ClarionAssistant/pull/338): `THEN` without a space before it.
 - **[@KevinErskine](https://github.com/KevinErskine)** &mdash; [#309](https://github.com/ClarionLive/ClarionAssistant/issues/309): the report on the installer's settings.json entries.
 
 ---

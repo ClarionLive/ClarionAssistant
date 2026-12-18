@@ -2167,7 +2167,7 @@ namespace ClarionAssistant.Services
 
             try
             {
-                using (var conn = OpenConnection(readOnly: true))
+                using (var conn = OpenCallerSqlConnection())
                 using (var cmd = new SQLiteCommand(sql, conn))
                 using (var reader = cmd.ExecuteReader())
                 {
@@ -2425,6 +2425,14 @@ namespace ClarionAssistant.Services
             conn.EnableExtensions(true);
             conn.LoadExtension("SQLite.Interop.dll", "sqlite3_fts5_init");
 
+            return conn;
+        }
+
+        /// <summary>A read-only connection for SQL the caller wrote (query_schema): see CallerSqlGuard.</summary>
+        private SQLiteConnection OpenCallerSqlConnection()
+        {
+            var conn = OpenConnection(readOnly: true);
+            CallerSqlGuard.Apply(conn);
             return conn;
         }
 

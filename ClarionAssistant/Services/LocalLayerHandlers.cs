@@ -406,7 +406,7 @@ namespace ClarionAssistant.Services
 
             // H4 (Owner decision): a card from the live dictionary or the symbol index is FINAL (authoritative),
             // so the page skips the LSP hover and Monaco shows no "Loading..." tail under it. Keyword cards were
-            // final too until GH #250 (below), and so were procedures from the index (below). Still
+            // final too until GH #250 (below), and so were procedures and EQUATEs from the index (below). Still
             // non-authoritative: an in-buffer local-class member (LocalScopeIndex decides that; the LSP may know
             // inherited members).
             var dict = LiveDictionaryIndex.HoverWord(word);
@@ -443,7 +443,7 @@ namespace ClarionAssistant.Services
                     if (s == null) s = idx.FindByName(word, fastOnly: true);
                     // File-level equates only from include files this file includes, as completion does. The
                     // closure is built only when an equate hit needs it (null = no filtering).
-                    if (s != null && string.Equals(s.Params, "EQUATE", StringComparison.OrdinalIgnoreCase))
+                    if (SymbolIndex.IsEquate(s))
                     {
                         if (!closureBuilt)
                         {
@@ -461,8 +461,12 @@ namespace ClarionAssistant.Services
                         // its FALLBACK, as a keyword card is (GH #250).
                         bool proc = string.Equals(s.Type, "procedure", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(s.Type, "function", StringComparison.OrdinalIgnoreCase);
+                        // An EQUATE's card is a fallback too: the server's card names its value and comment, and the
+                        // index row keeps only the type. The index card carries the stored declaration line, so it
+                        // still shows the value when the server has no card or misses the page's deadline.
+                        bool equate = SymbolIndex.IsEquate(s);
                         if (builtinCall && !proc) continue;
-                        return new LocalHoverResult { Markdown = SymbolCard(s), Authoritative = !proc, Fallback = proc, Kind = "index" };
+                        return new LocalHoverResult { Markdown = SymbolCard(s, idx), Authoritative = !proc && !equate, Fallback = proc || equate, Kind = "index" };
                     }
                 }
             }
@@ -618,11 +622,18 @@ namespace ClarionAssistant.Services
             return false;
         }
 
-        private static string SymbolCard(ClarionCodeGraph.Graph.CodeGraphSymbol s)
+        /// <summary>The index card: the signature in a code block (an EQUATE's stored declaration line, which has
+        /// its value), the detail line as plain text, and the location link.</summary>
+        private static string SymbolCard(ClarionCodeGraph.Graph.CodeGraphSymbol s, SymbolIndex idx)
         {
-            string sig = s.Name + (string.IsNullOrEmpty(s.Params) ? "" : " " + s.Params) +
-                         (string.IsNullOrEmpty(s.ReturnType) ? "" : " : " + s.ReturnType);
-            return "```clarion\n" + sig + "\n```\n" + SymbolIndex.CompletionDetail(s) + SymbolIndex.LocationLine(s.FilePath, s.LineNumber);
+            string sig = null;
+            if (idx != null && SymbolIndex.IsEquate(s))
+                sig = SymbolIndex.EquateDeclarationLine(s.Name, idx.SourcePreviewOf(s.Id, fastOnly: true));
+            if (sig == null)
+                sig = s.Name + (string.IsNullOrEmpty(s.Params) ? "" : " " + s.Params) +
+                      (string.IsNullOrEmpty(s.ReturnType) ? "" : " : " + s.ReturnType);
+            return "```clarion\n" + sig + "\n```\n" + SymbolIndex.EscapeMarkdown(SymbolIndex.CompletionDetail(s)) +
+                   SymbolIndex.LocationLine(s.FilePath, s.LineNumber);
         }
 
         private static void AddAll(List<LspClient.CompletionItemInfo> into, HashSet<string> seen, List<LspClient.CompletionItemInfo> from)
