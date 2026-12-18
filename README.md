@@ -106,7 +106,7 @@ When Claude called a Clarion Assistant tool with the wrong argument name, such a
 
 `query_codegraph`, the SchemaGraph tools (`query_schema`, `search_tables`, `get_table`, `search_columns`, `get_relationships`, `validate_names`, `schema_stats`) and `ingest_sql_database` opened whatever `db_path` they were given: a network (UNC) path or a database outside the solution was read, and `ingest_sql_database` could create a database anywhere. A `db_path` is now checked by the [#266](https://github.com/ClarionLive/ClarionAssistant/issues/266) path policy, the same as `read_file` (and `write_file` for `ingest_sql_database`). Without `db_path` the tools find their database as before. The SQL given to `query_codegraph`, `query_schema` and `query_traces` can no longer reach other files either: `ATTACH` read any SQLite file past that check, `VACUUM INTO` wrote a copy of the database anywhere, and `PRAGMA temp_store_directory` looked at any folder (a network path included) and changed it for the whole process. Reading pragmas such as `table_info` work as before.
 
-<!-- release-docs: covered=mcp -->
+<!-- release-docs: covered=mcp,schemagraph -->
 ### `ingest_schema` stays inside the allowed folders, by geircodes ([PR #336](https://github.com/ClarionLive/ClarionAssistant/pull/336))
 
 `ingest_schema` read a dictionary from anywhere, a network (UNC) path included, and wrote its `.schemagraph.db` beside it, even in a folder the other tools may only read. Both files are now checked by the [#266](https://github.com/ClarionLive/ClarionAssistant/issues/266) path policy. A network path, a dictionary outside the allowed folders, or one in a read-only folder (the Clarion install, a `.red` or project folder outside the solution) is refused. **If you keep shared dictionaries in a folder beside the solution**, add that folder to `Mcp.AllowedRoots`, or export the `.dctx` into a folder of the solution and ingest that copy. The Schema Sources tab is not affected.
@@ -121,7 +121,7 @@ After `export_txa`, Clarion kept the new `.txa` open with no sharing, so nothing
 
 The hover card of a global equate from an included file read `Max_Retries EQUATE`, without the value. It now shows the language server's card, which has the value and the comment. If the language server has no answer in time, the card from the CodeGraph index shows the declaration line itself, `Max_Retries EQUATE(-42) !the answer`.
 
-<!-- release-docs: covered=embeditor -->
+<!-- release-docs: covered=embeditor,diagnostics,folding -->
 ### `THEN` right after a quote or bracket is recognised, by geircodes ([PR #338](https://github.com/ClarionLive/ClarionAssistant/pull/338))
 
 `IF Rec.Status = ''THEN CYCLE END` and `IF (a)THEN ...` compile, but the structure check in the CA Editor and CA Embeditor did not see a `THEN` without a space before it. It read the line as a block IF and reported some other structure, often an `ACCEPT` far above, as not terminated; folding shifted the same way. Both now find it. A block IF on a name such as `Then:Count` is no longer taken for a one-line IF either, so its missing `END` is reported.
