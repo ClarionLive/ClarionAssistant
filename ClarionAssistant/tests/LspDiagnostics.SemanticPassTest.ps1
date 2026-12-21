@@ -178,11 +178,20 @@ try {
     # The requests are written in one batch and stdin is then closed. The server's read loop
     # dispatches them strictly in order, so request 1 is still the FIRST query on second.clw and
     # the race is preserved - batching does not weaken the test.
+    # The wait budget is passed EXPLICITLY (lsp_diagnostics' timeout_ms) instead of leaning on the 3 s default.
+    # This test is about WHAT the first answer says, not how fast it arrives. The semantic pass is gated behind
+    # the server's startup chain (solution load -> declaration-index build -> settle -> graph build -> one-doc-
+    # at-a-time revalidation), and the FIRST query also pays node start + initialize. Measured on this machine
+    # (Clarion 12.0.18654, 2026-12-20), the whole two-query run takes 5-12 s and the second.clw answer lands
+    # ~4-9 s in, with the SAME result on pinned servers v1.0.8, v1.0.9 and v1.0.11 - so 3 s was only ever
+    # passing by luck of a faster machine, not a regression of b7505691. 30 s is >3x the worst measured; if the
+    # pass never arrives, pending:true still fails assertion 2, so the harness can still go red.
+    $QueryBudgetMs = 30000
     $requests = @(
         '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"semantic-pass-test","version":"1"}}}'
         '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}'
-        ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"lsp_diagnostics","arguments":{"file_path":' + (ConvertTo-Json $second) + '}}}')
-        ('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lsp_diagnostics","arguments":{"file_path":' + (ConvertTo-Json $clean)  + '}}}')
+        ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"lsp_diagnostics","arguments":{"timeout_ms":' + $QueryBudgetMs + ',"file_path":' + (ConvertTo-Json $second) + '}}}')
+        ('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lsp_diagnostics","arguments":{"timeout_ms":' + $QueryBudgetMs + ',"file_path":' + (ConvertTo-Json $clean)  + '}}}')
     )
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
