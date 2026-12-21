@@ -53,10 +53,10 @@
   -->
   <PropertyGroup>
     <VersionMajor>6</VersionMajor>
-    <VersionMinor>4</VersionMinor>
+    <VersionMinor>5</VersionMinor>
     <VersionPatch>0</VersionPatch>
     <VersionBuild>1353</VersionBuild>
-    <FullVersion>6.4.0</FullVersion>
-    <AssemblyFullVersion>6.4.0.1353</AssemblyFullVersion>
+    <FullVersion>6.5.0</FullVersion>
+    <AssemblyFullVersion>6.5.0.1353</AssemblyFullVersion>
   </PropertyGroup>
 </Project>

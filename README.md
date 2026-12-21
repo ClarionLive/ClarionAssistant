@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/ClarionLive/ClarionAssistant/releases/latest"><img src="https://img.shields.io/github/v/release/ClarionLive/ClarionAssistant?include_prereleases&label=download&style=for-the-badge" alt="Download"></a>
   <img src="https://img.shields.io/badge/Clarion-10%20%7C%2011%20%7C%2011.1%20%7C%2012-blue?style=for-the-badge" alt="Clarion 10 | 11 | 11.1 | 12">
-  <img src="https://img.shields.io/badge/version-6.4-blue?style=for-the-badge" alt="v6.4">
+  <img src="https://img.shields.io/badge/version-6.5-blue?style=for-the-badge" alt="v6.5">
 </p>
 
 <p align="center">
@@ -55,9 +55,18 @@ Ask it to write Clarion code, explain procedures, refactor classes, build COM co
 
 ---
 
-## What's New (Unreleased)
+## What's New in v6.5
 
-<!-- Entries for the next release go here, in the same shape as the release blocks below. -->
+6.5 lets you collapse the top section of the Clarion Assistant pane, shows an EQUATE's value on its hover card, scrolls long CASE branch lists on a hover card, and releases the `.txa` file `export_txa` writes. The schema and database tools now stay inside the allowed folders, Claude tabs can start with Remote Control, and the slot balance check and folding read `THEN` and structure-word labels correctly. The installer is now signed through Azure Artifact Signing, by **POSitive Software Company**. The plugin is version 2.1.4. Full notes: **[docs/releases/v6.5.0.md](docs/releases/v6.5.0.md)**.
+
+### Upgrade notes
+
+Do these once after installing this release:
+
+- **Update the Claude Code plugin to 2.1.4**: `claude plugin update clarion-assistant@clarionassistant-marketplace`. If you chose the **Shared folder** plugin location, run `git pull` in the shared folder instead.
+- **Close Claude Code and MultiTerminal sessions before running the installer**, or run `/mcp` to reconnect in each one afterwards: a running plugin server holds files in the install folder.
+- **If Claude ingests a dictionary, or queries a CodeGraph or SchemaGraph database, from a folder outside the solution**, add that folder to `Mcp.AllowedRoots`. Those paths are now checked by the same path policy as `read_file`, and are refused otherwise.
+- **The installer's publisher is now POSitive Software Company.** Earlier releases said Kennewick Computer Company. It is the same team.
 
 <!-- release-docs: covered=header -->
 ### The top section of the Clarion Assistant pane can be collapsed ([#339](https://github.com/ClarionLive/ClarionAssistant/issues/339))
