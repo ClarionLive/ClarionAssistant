@@ -1,6 +1,6 @@
 ﻿# Build Clarion Assistant Installer
 # Builds all components, then compiles the Inno Setup installer
-# Optionally signs the output with Sectigo USB dongle
+# Optionally signs the output with Azure Artifact Signing (-Sign; needs `az login` first)
 param(
     [switch]$SkipBuild,
     [switch]$Sign,
@@ -64,13 +64,32 @@ $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter '
     Sort-Object { $_.Directory.Name } -Descending |
     Select-Object -First 1 -ExpandProperty FullName
 
-# Sectigo EV cert: "Kennewick Computer Company". Target it explicitly by SHA1
-# thumbprint — `signtool /a` would silently fall back to a self-signed cert
-# in CurrentUser\My if the EV dongle is unplugged, producing an "Unknown
-# Publisher" installer. If the cert expires or is reissued, look up the new
-# thumbprint with:
-#   Get-ChildItem Cert:\CurrentUser\My | Where Subject -like '*Kennewick*' | Select Thumbprint
-$signCertThumbprint = '85C3D22C215029A9F59EFF775720446F3B12FE3A'
+# Code signing: Azure Artifact Signing (ticket 2073a9b9). The Sectigo EV dongle certificate expired
+# 2026-11-27. signtool signs through Microsoft's Artifact Signing client (the /dlib plug-in), which signs
+# with a short-lived certificate Azure issues for the profile below and authenticates with the Azure CLI
+# login (run `az login` first; the account needs the Artifact Signing Certificate Profile Signer role).
+# Every signature is timestamped, so it stays valid after that day's certificate expires. Each signed file
+# is checked for the expected signer name, so a wrong profile or account can never ship quietly.
+$signEndpoint    = 'https://wus2.codesigning.azure.net/'
+$signAccount     = 'positivesigning'
+$signProfile     = 'MultiTerminal-release'
+$signTimestamp   = 'http://timestamp.acs.microsoft.com'
+$expectedSigner  = 'POSitive Software Company'
+$signDlib = @(
+    (Join-Path $env:LOCALAPPDATA 'Microsoft\MicrosoftArtifactSigningClientTools\Azure.CodeSigning.Dlib.dll'),
+    (Join-Path $env:LOCALAPPDATA 'Microsoft\MicrosoftTrustedSigningClientTools\Azure.CodeSigning.Dlib.dll')
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+# Sign one file through Azure and check who signed it. Returns $null, or the reason it failed.
+function Invoke-AzureSign([string]$file, [string]$description, [string]$metadataFile) {
+    & $signtool sign /fd SHA256 /tr $signTimestamp /td SHA256 /d $description /dlib $signDlib /dmdf $metadataFile $file | Out-Host
+    if ($LASTEXITCODE -ne 0) { return "signtool exit $LASTEXITCODE" }
+    $sig = Get-AuthenticodeSignature $file
+    $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '(no signer certificate)' }
+    if ($subject -notlike "CN=$expectedSigner,*") { return "signed by the wrong certificate: $subject (expected CN=$expectedSigner)" }
+    if (-not $sig.TimeStamperCertificate) { return "the signature has no timestamp" }
+    return $null
+}
 
 Write-Host "=== Clarion Assistant Installer Build ===" -ForegroundColor Cyan
 Write-Host "MSBuild:    $msbuild"
@@ -431,6 +450,12 @@ Write-Host "  OK   clarion-indexer.exe is $indexerArch ($idxVer, runs 64-bit on 
 # unsigned binary loaded into Clarion.exe; a release that asked to be signed must not ship one quietly.
 if ($Sign) {
     if (-not $signtool) { Write-Error "-Sign was passed but signtool.exe was not found under Windows Kits\10\bin. Install the Windows SDK signing tools."; exit 1 }
+    if (-not $signDlib) { Write-Error "-Sign was passed but the Azure Artifact Signing client (Azure.CodeSigning.Dlib.dll) is not installed. Install it with: winget install -e --id Microsoft.Azure.ArtifactSigningClientTools"; exit 1 }
+    cmd /c "az account show --output none >nul 2>nul"
+    if ($LASTEXITCODE -ne 0) { Write-Error "-Sign was passed but the Azure CLI is not signed in. Run 'az login' and build again."; exit 1 }
+    $signMetadata = Join-Path ([IO.Path]::GetTempPath()) ('ca-signing-' + [Guid]::NewGuid().ToString('N') + '.json')
+    @{ Endpoint = $signEndpoint; CodeSigningAccountName = $signAccount; CertificateProfileName = $signProfile } |
+        ConvertTo-Json | Set-Content -Path $signMetadata -Encoding ascii
     Write-Host "`nSigning binaries..." -ForegroundColor Yellow
     # The add-in DLLs signed are the per-Clarion ones the installer SHIPS (bin\Debug-C<v>), not the
     # generic bin\Debug that nothing packages - signing that one left every shipped add-in DLL unsigned.
@@ -452,8 +477,8 @@ if ($Sign) {
     }
     foreach ($f in @($requiredToSign + @($optionalToSign | Where-Object { Test-Path $_ }))) {
         Write-Host "  Signing $([IO.Path]::GetFileName($f))..."
-        & $signtool sign /sha1 $signCertThumbprint /fd sha256 /tr http://timestamp.sectigo.com /td sha256 /d "Clarion Assistant" $f
-        if ($LASTEXITCODE -ne 0) { Write-Error "Failed to sign $f (signtool exit $LASTEXITCODE). Plug in the Sectigo EV dongle and rebuild."; exit 1 }
+        $why = Invoke-AzureSign $f 'Clarion Assistant' $signMetadata
+        if ($why) { Write-Error "Failed to sign $f ($why). Check 'az login' and the signing account, then rebuild."; exit 1 }
     }
 }
 
@@ -567,25 +592,11 @@ $installerExe = Get-ChildItem $outputDir -Filter '*.exe' | Sort-Object LastWrite
 if ($Sign -and -not $installerExe) { Write-Error "-Sign was passed but no installer .exe was found in $outputDir to sign."; exit 1 }
 if ($Sign) {
     Write-Host "`nSigning installer..." -ForegroundColor Yellow
-    & $signtool sign /sha1 $signCertThumbprint /fd sha256 /tr http://timestamp.sectigo.com /td sha256 /d "Clarion Assistant Installer" $installerExe.FullName
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "Failed to sign installer"
-        exit 1
-    }
-
-    # Verify the signature came from the right cert. signtool /a used to silently
-    # fall back to a self-signed test cert when the EV dongle was unplugged, so
-    # check the subject matches before we ever distribute. Don't use
-    # `signtool verify /pa` — its LocalMachine root store can lack AAA
-    # Certificate Services and report false negatives.
+    $why = Invoke-AzureSign $installerExe.FullName 'Clarion Assistant Installer' $signMetadata
+    if ($why) { Write-Error "Failed to sign the installer ($why). Check 'az login' and the signing account, then rebuild."; exit 1 }
     $sig = Get-AuthenticodeSignature $installerExe.FullName
-    if ($sig.SignerCertificate -and $sig.SignerCertificate.Subject -like '*Kennewick Computer Company*') {
-        Write-Host "  OK (signed by $($sig.SignerCertificate.Subject.Split(',')[0]))" -ForegroundColor Green
-    } else {
-        $actual = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '(no signer cert)' }
-        Write-Error "Installer signed with WRONG certificate: $actual. Expected Kennewick Computer Company. Plug in the Sectigo EV dongle and rebuild."
-        exit 1
-    }
+    Write-Host "  OK (signed by $($sig.SignerCertificate.Subject.Split(',')[0]), timestamped)" -ForegroundColor Green
+    Remove-Item $signMetadata -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host "`n=== Build Complete ===" -ForegroundColor Green
