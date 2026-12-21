@@ -225,7 +225,7 @@ Name: "lsp"; Description: "Clarion Language Server (LSP)"; Types: full custom
 ; one) means ours is skipped for that Clarion root altogether (GH #290).
 Name: "markdown"; Description: "Markdown Editor addin (by Mark Sarson)"; Types: full custom
 Name: "docgraph"; Description: "Pre-loaded Documentation Database"; Types: full custom
-Name: "docs"; Description: "User Guide"; Types: full custom
+Name: "docs"; Description: "User Guide shortcut copy (the add-ins always include the guide)"; Types: full custom
 
 ; ============================================================
 ; FILES
@@ -279,7 +279,9 @@ Source: "{#SrcMcpServer}\clarion-mcp-server.exe"; DestDir: "{code:GetC10Path}\ac
 Source: "{#SrcMcpServer}\clarion-mcp-server.pdb"; DestDir: "{code:GetC10Path}\accessory\addins\ClarionAssistant"; Components: clarion10; Flags: ignoreversion
 ; Third-party license notices — ships wherever the addin does; the obligation travels with the binaries.
 Source: "{#SrcRepoRoot}\THIRD-PARTY-NOTICES.md"; DestDir: "{code:GetC10Path}\accessory\addins\ClarionAssistant"; Components: clarion10; Flags: ignoreversion
-Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC10Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion10 and docs; Flags: ignoreversion
+; The add-in's Documentation button opens this copy, so it ships with the add-in itself, not with the
+; optional "docs" component (6.5.0: an install with docs unticked left the button with "file not found").
+Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC10Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion10; Flags: ignoreversion
 ; --- Clarion 10 LSP Server ---
 #if HaveNodeExe
 Source: "{#SrcNodeExe}"; DestDir: "{code:GetC10Path}\accessory\addins\ClarionAssistant\lsp-server"; Components: clarion10 and lsp; Flags: ignoreversion
@@ -345,7 +347,9 @@ Source: "{#SrcMcpServer}\clarion-mcp-server.exe"; DestDir: "{code:GetC11Path}\ac
 Source: "{#SrcMcpServer}\clarion-mcp-server.pdb"; DestDir: "{code:GetC11Path}\accessory\addins\ClarionAssistant"; Components: clarion11; Flags: ignoreversion
 ; Third-party license notices — ships wherever the addin does; the obligation travels with the binaries.
 Source: "{#SrcRepoRoot}\THIRD-PARTY-NOTICES.md"; DestDir: "{code:GetC11Path}\accessory\addins\ClarionAssistant"; Components: clarion11; Flags: ignoreversion
-Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC11Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion11 and docs; Flags: ignoreversion
+; The add-in's Documentation button opens this copy, so it ships with the add-in itself, not with the
+; optional "docs" component (6.5.0: an install with docs unticked left the button with "file not found").
+Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC11Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion11; Flags: ignoreversion
 ; --- Clarion 11 LSP Server ---
 #if HaveNodeExe
 Source: "{#SrcNodeExe}"; DestDir: "{code:GetC11Path}\accessory\addins\ClarionAssistant\lsp-server"; Components: clarion11 and lsp; Flags: ignoreversion
@@ -415,7 +419,9 @@ Source: "{#SrcMcpServer}\clarion-mcp-server.exe"; DestDir: "{code:GetC111Path}\a
 Source: "{#SrcMcpServer}\clarion-mcp-server.pdb"; DestDir: "{code:GetC111Path}\accessory\addins\ClarionAssistant"; Components: clarion111; Flags: ignoreversion
 ; Third-party license notices — ships wherever the addin does; the obligation travels with the binaries.
 Source: "{#SrcRepoRoot}\THIRD-PARTY-NOTICES.md"; DestDir: "{code:GetC111Path}\accessory\addins\ClarionAssistant"; Components: clarion111; Flags: ignoreversion
-Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC111Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion111 and docs; Flags: ignoreversion
+; The add-in's Documentation button opens this copy, so it ships with the add-in itself, not with the
+; optional "docs" component (6.5.0: an install with docs unticked left the button with "file not found").
+Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC111Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion111; Flags: ignoreversion
 ; --- Clarion 11.1 LSP Server ---
 #if HaveNodeExe
 Source: "{#SrcNodeExe}"; DestDir: "{code:GetC111Path}\accessory\addins\ClarionAssistant\lsp-server"; Components: clarion111 and lsp; Flags: ignoreversion
@@ -482,7 +488,9 @@ Source: "{#SrcMcpServer}\clarion-mcp-server.exe"; DestDir: "{code:GetC12Path}\ac
 Source: "{#SrcMcpServer}\clarion-mcp-server.pdb"; DestDir: "{code:GetC12Path}\accessory\addins\ClarionAssistant"; Components: clarion12; Flags: ignoreversion
 ; Third-party license notices — ships wherever the addin does; the obligation travels with the binaries.
 Source: "{#SrcRepoRoot}\THIRD-PARTY-NOTICES.md"; DestDir: "{code:GetC12Path}\accessory\addins\ClarionAssistant"; Components: clarion12; Flags: ignoreversion
-Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC12Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion12 and docs; Flags: ignoreversion
+; The add-in's Documentation button opens this copy, so it ships with the add-in itself, not with the
+; optional "docs" component (6.5.0: an install with docs unticked left the button with "file not found").
+Source: "{#SrcDocs}\ClarionAssistant-Guide.html"; DestDir: "{code:GetC12Path}\accessory\addins\ClarionAssistant\docs"; Components: clarion12; Flags: ignoreversion
 ; --- Clarion 12 LSP Server ---
 #if HaveNodeExe
 Source: "{#SrcNodeExe}"; DestDir: "{code:GetC12Path}\accessory\addins\ClarionAssistant\lsp-server"; Components: clarion12 and lsp; Flags: ignoreversion

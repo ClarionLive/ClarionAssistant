@@ -3387,7 +3387,10 @@ namespace ClarionAssistant
             }
             else
             {
-                MessageBox.Show("Documentation file not found:\n" + docsPath,
+                // The installer ships the guide with every Clarion add-in since 6.5.0; a file missing here
+                // means an older install, or a copy made by hand.
+                MessageBox.Show("The Clarion Assistant user guide is not installed in this Clarion:\n" + docsPath +
+                    "\n\nRun the Clarion Assistant installer again to add it.",
                     "Documentation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
