@@ -10,7 +10,10 @@
 #   I4  Get-PinnedSqliteInterop pins BOTH vendored interops, the x64 one to the reviewed value, and both files on
 #       disk match; a one-byte change fails Test-PinnedFileHash; the gate exits 1 on a mismatch.
 #   I5  with -Sign every signing failure is fatal (no "Write-Warning ... Failed to sign"; signtool missing, a file
-#       missing, a non-zero signtool exit all exit 1).
+#       missing, a non-zero signtool exit all exit 1). Since 2073a9b9 signing goes through Azure Artifact Signing:
+#       Invoke-AzureSign reports a non-zero signtool exit, a wrong signer and a missing timestamp, and both callers
+#       exit 1 on any of them; the Artifact Signing client and the az login are checked first; the expired dongle
+#       certificate is not used anywhere.
 #
 # The functions are taken from build-installer.ps1 itself (its AST), so this tests the shipped code.
 # MUST BE ABLE TO GO RED: on 90477fb the functions do not exist and the sign failure is a warning.
@@ -104,7 +107,14 @@ try {
     $signBlock = if ($text -match '(?s)# .. Step 2: Sign DLLs.*?(?=# .. Step 3)') { $Matches[0] } else { '' }
     Check ($signBlock -ne '' -and $signBlock -notmatch 'Write-Warning') 'I5' 'the DLL signing step has no warning-and-continue path'
     Check ($signBlock -match 'if \(-not \$signtool\) \{[^}]*exit 1') 'I5' '-Sign without signtool.exe exits 1'
-    Check ($signBlock -match 'if \(\$LASTEXITCODE -ne 0\) \{[^}]*Failed to sign[^}]*exit 1') 'I5' 'a non-zero signtool exit exits 1'
+    $azSign = if ($text -match '(?s)function Invoke-AzureSign\(.*?\n\}') { $Matches[0] } else { '' }
+    Check ($azSign -match 'if \(\$LASTEXITCODE -ne 0\) \{ return ') 'I5' 'Invoke-AzureSign reports a non-zero signtool exit'
+    Check ($azSign -match '-notlike "CN=\$expectedSigner,\*"\) \{ return ' -and $azSign -match 'TimeStamperCertificate\) \{ return ') 'I5' 'Invoke-AzureSign reports a wrong signer and a missing timestamp'
+    Check ($signBlock -match '\$why = Invoke-AzureSign \$f ' -and $signBlock -match 'if \(\$why\) \{[^}]*Failed to sign[^}]*exit 1') 'I5' 'a DLL that fails to sign exits 1'
+    Check ($text -match '\$why = Invoke-AzureSign \$installerExe\.FullName ' -and $text -match 'if \(\$why\) \{[^}]*Failed to sign the installer[^}]*exit 1') 'I5' 'an installer that fails to sign exits 1'
+    Check ($signBlock -match 'if \(-not \$signDlib\) \{[^}]*exit 1' -and $signBlock -match 'az account show[^\n]*\n\s*if \(\$LASTEXITCODE -ne 0\) \{[^}]*exit 1') 'I5' '-Sign without the Artifact Signing client or an az login exits 1'
+    $codeLines = ($text -split "`n") | Where-Object { $_ -notmatch '^\s*#' }
+    Check (-not ($codeLines -match 'signCertThumbprint|85C3D22C|timestamp\.sectigo')) 'I5' 'nothing signs with the expired dongle certificate'
     Check ($signBlock -match 'if \(-not \(Test-Path \$f\)\) \{[^}]*exit 1') 'I5' 'a required binary missing under -Sign exits 1'
     Check ($text -match 'if \(\$Sign -and -not \$installerExe\) \{[^}]*exit 1') 'I5' '-Sign with no installer exe to sign exits 1'
 }
